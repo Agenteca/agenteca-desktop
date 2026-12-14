@@ -88,8 +88,8 @@
     }
   },
   "devDependencies": {
-    "@agenteca/cli": "^0.2.4",
-    "@agenteca/core": "^0.2.4",
+    "@agenteca/cli": "^0.2.5",
+    "@agenteca/core": "^0.2.5",
     "@eslint/js": "^9.17.0",
     "@types/node": "^22.10.0",
     "electron": "^45.7.0",
