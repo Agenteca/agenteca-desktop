@@ -362,6 +362,40 @@ function runsList(runs: PlanView['runs']): HTMLElement {
       );
 }
 
+/**
+ * The tools an installation is for: those found are chosen at first; clicking one adds or removes
+ * it, and the plan is computed again for the new choice (never applied without the user's click).
+ */
+function toolChoice(plan: PlanView): HTMLElement {
+  return h(
+    'div',
+    { class: 'tool-choice' },
+    h('p', {}, h('b', {}, s.planFor), ' ', h('span', { class: 'muted' }, s.planToolsHint)),
+    h(
+      'div',
+      { class: 'pills', role: 'group', 'aria-label': s.tools },
+      ...TOOLS.map((tool) => {
+        const on = plan.targets.includes(tool.id);
+        return h(
+          'button',
+          {
+            class: 'pill',
+            'aria-pressed': String(on),
+            onclick: () => {
+              const tools = on
+                ? (plan.targets as ToolId[]).filter((x) => x !== tool.id)
+                : [...(plan.targets as ToolId[]), tool.id];
+              if (tools.length > 0) vscode.postMessage({ type: 'plan', action: 'install', tools });
+            },
+          },
+          h('span', { class: `dot ${tool.id}` }),
+          tool.label,
+        );
+      }),
+    ),
+  );
+}
+
 function planBlock(plan: PlanView): HTMLElement {
   const section = (title: string, items: HTMLElement[]) =>
     items.length === 0
@@ -387,7 +421,15 @@ function planBlock(plan: PlanView): HTMLElement {
       : h(
           'div',
           { class: 'pad' },
-          h('p', {}, h('b', {}, s.planFor), ' ', plan.targets.map((x) => toolLabel(x as ToolId)).join(', ')),
+          plan.kind === 'add'
+            ? toolChoice(plan)
+            : h(
+                'p',
+                {},
+                h('b', {}, s.planFor),
+                ' ',
+                plan.targets.map((x) => toolLabel(x as ToolId)).join(', '),
+              ),
           section(
             s.planWrite,
             plan.write.map((f) => h('li', { class: f.action }, `${sign[f.action]} ${f.path}`)),
@@ -660,7 +702,7 @@ function renderTop(state: ContextState): void {
     h(
       'div',
       { class: 'bar' },
-      h('span', { class: 'brand' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, 'A'), 'Agenteca'),
+      h('span', { class: 'brand' }, h('img', { class: 'logo', src: 'icon.svg', alt: '' }), 'Agenteca'),
       h('label', { class: 'place', for: 'place' }, h('span', { class: 'muted' }, s.installFor), picker),
     ),
     state.gitMissing
@@ -689,7 +731,7 @@ function renderWelcome(): void {
     h(
       'div',
       { class: 'welcome' },
-      h('span', { class: 'logo large', 'aria-hidden': 'true' }, 'A'),
+      h('img', { class: 'logo large', src: 'icon.svg', alt: '' }),
       h('h1', {}, s.welcomeTitle),
       h('p', {}, s.welcomeText),
       h('p', { class: 'muted' }, where),

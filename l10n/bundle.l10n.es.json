@@ -91,6 +91,7 @@
   "What can run": "Lo que podrá ejecutarse",
   "What can run on this machine": "Lo que podrá ejecutarse en esta máquina",
   "What this package installs": "Lo que instala este paquete",
+  "click a tool to add or remove it; the plan is computed again.": "haz clic en una herramienta para añadirla o quitarla; el plan se vuelve a calcular.",
   "critical": "crítico(s)",
   "not shown": "no se muestra",
   "run by your tool at certain moments": "lo ejecuta tu herramienta en ciertos momentos",

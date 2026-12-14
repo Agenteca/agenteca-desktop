@@ -242,6 +242,7 @@ export function webviewStrings() {
     revision: t('Revision'),
     planTitle: t('Plan'),
     planFor: t('Tools:'),
+    planToolsHint: t('click a tool to add or remove it; the plan is computed again.'),
     planWrite: t('Files written or changed'),
     planRemove: t('Files removed'),
     planConfig: t('Configuration files changed (only these entries)'),

@@ -91,6 +91,7 @@
   "What can run": "क्या चल सकता है",
   "What can run on this machine": "इस मशीन पर क्या चल सकता है",
   "What this package installs": "यह पैकेज क्या इंस्टॉल करता है",
+  "click a tool to add or remove it; the plan is computed again.": "किसी टूल को जोड़ने या हटाने के लिए उस पर क्लिक करें; योजना फिर से गणना की जाती है।",
   "critical": "गंभीर",
   "not shown": "नहीं दिखाया गया",
   "run by your tool at certain moments": "आपका टूल इसे कुछ खास मौकों पर चलाता है",

@@ -37,7 +37,7 @@ await build({
   minify: production,
   logLevel: 'info',
 });
-for (const file of ['index.html', 'webview.css', 'desktop.css']) {
+for (const file of ['index.html', 'webview.css', 'desktop.css', 'icon.svg']) {
   await copyFile(path.join('renderer', file), path.join('dist', 'renderer', file));
 }
 await copyFile(path.join('build', 'icon.png'), path.join('dist', 'icon.png'));

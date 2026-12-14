@@ -81,18 +81,12 @@ body {
 .logo {
   width: 30px;
   height: 30px;
-  border-radius: 9px;
-  display: inline-grid;
-  place-items: center;
-  color: #fff;
-  font-weight: 800;
-  background: linear-gradient(135deg, #5646ff, #ff7a59);
+  display: block;
 }
 .logo.large {
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
-  font-size: 30px;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto;
 }
 .place {
   margin-left: auto;
@@ -174,4 +168,13 @@ body {
   #detail .panel {
     padding: 20px;
   }
+}
+
+/* --- Tools of an installation --------------------------------------------------- */
+
+.tool-choice {
+  margin-bottom: 12px;
+}
+.tool-choice p {
+  margin: 0 0 8px;
 }

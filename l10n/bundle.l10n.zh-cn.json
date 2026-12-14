@@ -91,6 +91,7 @@
   "What can run": "可能运行的内容",
   "What can run on this machine": "可能在此电脑上运行的内容",
   "What this package installs": "这个软件包会安装什么",
+  "click a tool to add or remove it; the plan is computed again.": "点击某个工具以添加或移除它；计划将重新计算。",
   "critical": "个严重问题",
   "not shown": "不显示",
   "run by your tool at certain moments": "由你的工具在特定时机运行",
