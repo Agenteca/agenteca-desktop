@@ -1,0 +1,177 @@
+/*
+ * The window of the app: colours of the catalog site (light and dark, following the system), a top
+ * bar with the place where packages go, the list on the left and the open package on the right.
+ * The dark colours sit on html.dark, the element where the --vscode-* names (read by webview.css)
+ * are declared, so that every colour built from them follows.
+ */
+:root {
+  --bg: #fafaff;
+  --surface: #ffffff;
+  --surface-2: #f5f6fb;
+  --ink: #0e1020;
+  --muted-ink: #5d6178;
+  --rule: #e6e8f2;
+  --hero:
+    radial-gradient(900px 320px at 10% -20%, #e3defe 0%, transparent 60%),
+    radial-gradient(700px 300px at 100% 0%, #ffe3d8 0%, transparent 55%), #fafaff;
+  --vscode-foreground: var(--ink);
+  --vscode-descriptionForeground: var(--muted-ink);
+  --vscode-font-family:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+  --vscode-font-size: 14px;
+  --vscode-editor-font-family:
+    ui-monospace, 'Cascadia Code', 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace;
+  --vscode-focusBorder: #5646ff;
+  --vscode-widget-border: var(--rule);
+  --vscode-panel-border: var(--rule);
+  --vscode-list-hoverBackground: var(--surface-2);
+  --vscode-input-background: var(--surface);
+  --vscode-input-foreground: var(--ink);
+  --vscode-input-border: var(--rule);
+  --vscode-textCodeBlock-background: #f2f3f9;
+  color-scheme: light;
+}
+html.dark {
+  --bg: #0b0c14;
+  --surface: #141626;
+  --surface-2: #1a1d31;
+  --ink: #eceeff;
+  --muted-ink: #a2a6c3;
+  --rule: #262a44;
+  --hero:
+    radial-gradient(900px 320px at 10% -20%, #2a2366 0%, transparent 60%),
+    radial-gradient(700px 300px at 100% 0%, #3d2220 0%, transparent 55%), #0e0f1b;
+  --vscode-focusBorder: #9389ff;
+  --vscode-textCodeBlock-background: #10121f;
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+/* --- Top bar ---------------------------------------------------------------- */
+
+#top {
+  flex: none;
+  background: var(--hero);
+  border-bottom: 1px solid var(--rule);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 18px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+.logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: inline-grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 800;
+  background: linear-gradient(135deg, #5646ff, #ff7a59);
+}
+.logo.large {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  font-size: 30px;
+}
+.place {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.place select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 6px 10px;
+  max-width: 320px;
+}
+.notice.git {
+  margin: 0 18px 10px;
+}
+
+/* --- Two panes -------------------------------------------------------------- */
+
+.shell {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(340px, 400px) 1fr;
+  min-height: 0;
+}
+#list {
+  overflow-y: auto;
+  border-right: 1px solid var(--rule);
+  background: var(--surface);
+  padding-bottom: 16px;
+}
+#detail {
+  overflow-y: auto;
+  position: relative;
+}
+#detail .panel {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 24px 32px 40px;
+}
+.close {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.close:hover {
+  background: var(--surface-2);
+}
+
+.welcome {
+  max-width: 520px;
+  margin: 12vh auto 0;
+  padding: 0 24px;
+  text-align: center;
+}
+.welcome h1 {
+  margin: 18px 0 8px;
+  font-size: 24px;
+}
+.welcome p {
+  margin: 0 0 10px;
+}
+
+@media (max-width: 980px) {
+  .shell {
+    grid-template-columns: 320px 1fr;
+  }
+  #detail .panel {
+    padding: 20px;
+  }
+}

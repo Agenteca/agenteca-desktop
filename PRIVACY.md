@@ -1,0 +1,41 @@
+# Privacy policy — Agenteca desktop app
+
+Effective date: 14 December 2026.
+
+This policy covers the Agenteca desktop app for Windows and Linux (this repository) and the `ahub` command line it includes (`@agenteca/cli`, `@agenteca/core`). Questions: <agenteca@proton.me>.
+
+## In short
+
+The app has no account and no telemetry, and sends no crash reports. To show the catalog, it asks the catalogs for packages. When you install or update a package listed in an Agenteca catalog, `ahub` tells that catalog the package name, its version and the target tool, so that installs can be counted: no identifier, no IP address kept, nothing about your project. You can turn this off.
+
+## What stays on your computer
+
+- **Settings of the app**: where packages go (for you, or a project folder) and the project folders you chose, in `settings.json` of the app's folder (`~/.config/Agenteca` on Linux, `%APPDATA%\Agenteca` on Windows).
+- **Files of the packages**: when you agree to an installation, update or removal, `ahub` writes or removes the package's files in your home folder (for you, in every project) or in the project folder, plus `apm.yml` and `apm.lock.yaml`, and keeps a cache of the git repositories it read. It writes its own settings to `~/.config/ahub/config.json`.
+
+## Network requests
+
+| Destination                                                                      | When                                                            | What it receives                                                                                                                            |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Agenteca catalog (`agenteca.org`) and the catalogs you added to `ahub`       | When the app shows the catalog, or you search or open a package | Your search words, the names of the packages you open, your IP address                                                                      |
+| The Agenteca catalog that lists a package you install or update                  | After an installation or update, unless install counts are off  | The package name, its version, the target tool, your IP address (used for one day in memory to count one computer once, never written down) |
+| The git hosts of the packages (for example GitHub)                               | When you open, install or update a package                      | The repository requested, your IP address, and the credentials of your own git configuration for private repositories                       |
+| The page you open with a link of the app (a package page, the Git download page) | When you click it                                               | What your browser sends to any website                                                                                                      |
+
+The git hosts and the catalogs you add handle that information under their own privacy policies. The Agenteca catalog handles it as described on <https://agenteca.org/privacy>.
+
+## Install counts
+
+The first time `ahub` would send a count, the app shows what it sends and sends nothing: counting starts with the next installation. You can turn counts off at once from that message, or later with `ahub config set install-count off`. Counts are off when `DO_NOT_TRACK` is set. The Agenteca catalog only keeps a total per package, day and tool.
+
+## Credentials
+
+The app asks for no password, token or key. Access to private repositories relies on your existing git configuration; neither the app nor `ahub` reads, stores or sends your credentials itself.
+
+## Retention
+
+The Agenteca catalog keeps install counts as totals per package, day and tool, with nothing that identifies you, and a server log of limited size (see <https://agenteca.org/privacy>). The local files above remain until you delete them or uninstall the app.
+
+## Changes
+
+Changes to this policy are published in this repository, with their date.

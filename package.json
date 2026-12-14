@@ -1,0 +1,104 @@
+{
+  "name": "agenteca-desktop",
+  "productName": "Agenteca",
+  "desktopName": "agenteca.desktop",
+  "version": "0.1.0",
+  "description": "Find, read and install AI agent packages (skills, agents, commands, hooks, MCP servers) from the Agenteca catalog, for Claude Code, Codex, Copilot, Cursor and OpenCode.",
+  "license": "Apache-2.0",
+  "private": true,
+  "author": {
+    "name": "Agenteca",
+    "email": "agenteca@proton.me",
+    "url": "https://agenteca.org"
+  },
+  "homepage": "https://agenteca.org",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Agenteca/agenteca-desktop.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Agenteca/agenteca-desktop/issues"
+  },
+  "main": "dist/main.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p renderer/tsconfig.json --noEmit",
+    "lint": "eslint src test renderer",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "screenshot": "npm run build && electron . --screenshot",
+    "package:linux": "npm run build -- --production && electron-builder --linux AppImage deb --publish never",
+    "package:windows": "npm run build -- --production && electron-builder --win nsis --publish never"
+  },
+  "build": {
+    "appId": "org.agenteca.desktop",
+    "productName": "Agenteca",
+    "copyright": "Copyright © 2026 Agenteca",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/ahub/**",
+      "!**/*.map",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "dist/ahub",
+        "to": "ahub"
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Development",
+      "icon": "build/icon.png",
+      "executableName": "agenteca",
+      "synopsis": "Catalog of AI agent packages",
+      "maintainer": "Agenteca <agenteca@proton.me>",
+      "syncDesktopName": true
+    },
+    "deb": {
+      "depends": [
+        "git"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Agenteca-Setup-${version}.${ext}"
+    },
+    "appImage": {
+      "artifactName": "Agenteca-${version}-${arch}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "@agenteca/cli": "^0.2.4",
+    "@agenteca/core": "^0.2.4",
+    "@eslint/js": "^9.17.0",
+    "@types/node": "^22.10.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.24.2",
+    "eslint": "^9.17.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.0",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,154 @@
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import { AHUB_VERSION } from '@agenteca/core';
+import { afterAll, describe, expect, it } from 'vitest';
+import { AhubService, ahubCommand, UserError } from '../../src/service';
+
+const require = createRequire(import.meta.url);
+const BIN = path.join(path.dirname(require.resolve('@agenteca/cli')), 'bin.js');
+const created: string[] = [];
+afterAll(async () => {
+  await Promise.all(created.map((d) => rm(d, { recursive: true, force: true })));
+});
+
+async function project(): Promise<{ cwd: string; service: AhubService }> {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'agenteca-desktop-'));
+  created.push(cwd);
+  await mkdir(path.join(cwd, 'local-pkg', '.apm', 'skills', 'hello'), { recursive: true });
+  await writeFile(
+    path.join(cwd, 'local-pkg', 'apm.yml'),
+    'name: local-pkg\nversion: 1.0.0\ndescription: Paquet local\n',
+  );
+  await writeFile(
+    path.join(cwd, 'local-pkg', '.apm', 'skills', 'hello', 'SKILL.md'),
+    '---\nname: hello\ndescription: Dit bonjour.\n---\nBonjour.\n',
+  );
+  const env = {
+    PATH: process.env.PATH,
+    AHUB_HOME: path.join(cwd, '.home'),
+    AHUB_CACHE_DIR: path.join(cwd, '.cache'),
+  };
+  return {
+    cwd,
+    service: new AhubService(() => ({
+      ahubPath: process.execPath,
+      binArgs: [BIN],
+      tools: [],
+      scope: 'project',
+      cwd,
+      env,
+    })),
+  };
+}
+
+describe('service (vraie CLI ahub)', () => {
+  it('plans then applies, and reads the state again', async () => {
+    const { cwd, service } = await project();
+    expect(await service.version()).toBe(AHUB_VERSION);
+    expect(await service.installed()).toEqual([]);
+
+    const plan = await service.plan('add', ['./local-pkg'], ['claude']);
+    expect(plan.files.map((f) => f.path)).toEqual(['.claude/skills/hello/SKILL.md']);
+    expect(existsSync(path.join(cwd, '.claude'))).toBe(false);
+
+    await expect(service.apply('add', ['./local-pkg'], 'f'.repeat(64), ['claude'])).rejects.toMatchObject({
+      code: 'PLAN_CHANGED',
+    });
+    const done = await service.apply('add', ['./local-pkg'], plan.planHash, ['claude']);
+    expect(done.applied).toBe(true);
+    // No Agenteca catalog in this project: no notice about install counts.
+    expect(done.notices).toEqual([]);
+    expect(existsSync(path.join(cwd, '.claude/skills/hello/SKILL.md'))).toBe(true);
+    expect((await service.installed()).map((p) => p.name)).toEqual(['local-pkg']);
+    expect(
+      (await service.info('./local-pkg')).files.find((f) => f.path.endsWith('SKILL.md'))!.text,
+    ).toContain('Bonjour.');
+  });
+
+  it('turns errors into messages for the user', async () => {
+    const { service } = await project();
+    // With no target tool detected or chosen: the window then offers to choose.
+    await expect(service.plan('add', ['./local-pkg'])).rejects.toMatchObject({ code: 'NO_TARGET' });
+    await expect(service.plan('remove', ['absent'], ['claude'])).rejects.toBeInstanceOf(UserError);
+    const noFolder = new AhubService(() => ({
+      ahubPath: 'ahub',
+      tools: [],
+      scope: 'project',
+      cwd: undefined,
+    }));
+    await expect(noFolder.installed()).rejects.toMatchObject({ code: 'NO_PROJECT' });
+    const missing = new AhubService(() => ({
+      ahubPath: 'ahub-introuvable',
+      tools: [],
+      scope: 'project',
+      cwd: os.tmpdir(),
+    }));
+    await expect(missing.version()).rejects.toMatchObject({
+      code: 'AHUB_UNAVAILABLE',
+      message: expect.stringContaining('Agenteca could not run ahub'),
+    });
+  });
+});
+
+describe('ahub included in the app', () => {
+  const INCLUDED = path.join(path.dirname(require.resolve('@agenteca/cli')), '..', 'bundle', 'ahub.cjs');
+
+  it('runs the included copy with the Node.js inside Electron', () => {
+    expect(ahubCommand({ script: '/app/resources/ahub/ahub.cjs', runtime: '/app/agenteca' })).toEqual({
+      ahubPath: '/app/agenteca',
+      binArgs: ['/app/resources/ahub/ahub.cjs'],
+      env: { ELECTRON_RUN_AS_NODE: '1' },
+    });
+  });
+
+  it('answers through the included copy, and browses without a project folder', async () => {
+    expect(existsSync(INCLUDED)).toBe(true);
+    const home = await mkdtemp(path.join(os.tmpdir(), 'agenteca-desktop-home-'));
+    created.push(home);
+    const command = ahubCommand({ script: INCLUDED, runtime: process.execPath });
+    const service = new AhubService(() => ({
+      ahubPath: command.ahubPath,
+      binArgs: command.binArgs,
+      tools: [],
+      scope: 'project',
+      cwd: undefined,
+      env: {
+        PATH: process.env.PATH,
+        AHUB_HOME: path.join(home, '.home'),
+        AHUB_CACHE_DIR: path.join(home, '.cache'),
+        AHUB_DEFAULT_REGISTRY: '',
+        ...command.env,
+      },
+    }));
+    expect(await service.version()).toBe(AHUB_VERSION);
+    expect((await service.search('pdf')).results).toEqual([]);
+    await expect(service.installed()).rejects.toMatchObject({ code: 'NO_PROJECT' });
+  });
+
+  it('plans for the user, in every project, with --global', async () => {
+    const { cwd } = await project();
+    const home = path.join(cwd, 'user-home');
+    await mkdir(home, { recursive: true });
+    const service = new AhubService(() => ({
+      ahubPath: process.execPath,
+      binArgs: [BIN],
+      tools: [],
+      scope: 'user',
+      env: {
+        PATH: process.env.PATH,
+        HOME: home,
+        USERPROFILE: home,
+        AHUB_HOME: path.join(cwd, '.home'),
+        AHUB_CACHE_DIR: path.join(cwd, '.cache'),
+      },
+    }));
+    const plan = await service.plan('add', [path.join(cwd, 'local-pkg')], ['claude']);
+    expect(plan.scope).toBe('user');
+    expect(plan.files.map((f) => f.path)).toEqual([expect.stringContaining('.claude/skills/hello/SKILL.md')]);
+    expect(existsSync(path.join(home, '.claude'))).toBe(false);
+    expect(await service.installed()).toEqual([]);
+  });
+});

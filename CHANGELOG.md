@@ -1,0 +1,13 @@
+# Changelog
+
+## [Unreleased]
+
+## [0.1.0] - not released
+
+### Added
+
+- First version of the desktop app for Windows and Linux: the catalog (search, filters by tool and by use), the installed packages and their updates, the page of a package (contents, what can run, files, security check) and the plan shown before anything is written.
+- Packages go for the user, in every project (the default), or in a project folder chosen in the app; the app remembers the folders.
+- `ahub` is included and runs on the Node.js built into the app. When Git is missing, the app says so and links to its download page.
+- English, French, Spanish, Chinese and Hindi; light and dark theme, following the system.
+- AppImage, `.deb` (which depends on `git`) and Windows installer built by the CI, not signed.

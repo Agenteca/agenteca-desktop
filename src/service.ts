@@ -1,0 +1,147 @@
+import os from 'node:os';
+import { AhubClient, AhubClientError, type ChangeData, type Envelope, type Tool } from '@agenteca/cli/client';
+import { t } from './l10n';
+
+export interface ServiceConfig {
+  /** Program to run: the Electron binary in Node mode (with `binArgs`), or an `ahub` command. */
+  ahubPath: string;
+  /** Prefix arguments: the path of the included `ahub.cjs`. */
+  binArgs?: string[];
+  env?: NodeJS.ProcessEnv;
+  tools: Tool[];
+  /**
+   * Where packages go. `user`: for the user, in every project (`--global`, run from the home
+   * folder). `project`: in the folder `cwd`.
+   */
+  scope: 'user' | 'project';
+  cwd?: string;
+}
+
+/**
+ * How to run the copy of ahub included in the app: on the Node.js inside Electron itself
+ * (`ELECTRON_RUN_AS_NODE`), so nothing has to be installed.
+ */
+export function ahubCommand(included: { script: string; runtime: string }): {
+  ahubPath: string;
+  binArgs: string[];
+  env: NodeJS.ProcessEnv;
+} {
+  return { ahubPath: included.runtime, binArgs: [included.script], env: { ELECTRON_RUN_AS_NODE: '1' } };
+}
+
+/** Error to show as is to the user. */
+export class UserError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly plan?: ChangeData,
+  ) {
+    super(message);
+  }
+}
+
+export type ChangeKind = 'add' | 'update' | 'remove';
+
+/** Gateway to the CLI: no installation logic here. */
+export class AhubService {
+  constructor(private readonly config: () => ServiceConfig) {}
+
+  private get global(): boolean {
+    return this.config().scope === 'user';
+  }
+
+  /** Browsing the catalog needs no project folder; installing and listing what is installed do. */
+  private client(needsProject: boolean): AhubClient {
+    const c = this.config();
+    if (needsProject && c.scope === 'project' && !c.cwd)
+      throw new UserError(t('Choose a project folder to install packages in it.'), 'NO_PROJECT');
+    return new AhubClient({
+      bin: c.ahubPath || 'ahub',
+      cwd: c.scope === 'project' && c.cwd ? c.cwd : os.homedir(),
+      ...(c.env ? { env: c.env } : {}),
+      ...(c.binArgs ? { binArgs: c.binArgs } : {}),
+    });
+  }
+
+  private async unwrap<T>(
+    run: (client: AhubClient) => Promise<Envelope<T>>,
+    needsProject = true,
+  ): Promise<Envelope<T>> {
+    try {
+      return await run(this.client(needsProject));
+    } catch (e) {
+      if (e instanceof AhubClientError)
+        throw new UserError(t('Agenteca could not run ahub: {0}', [e.message]), 'AHUB_UNAVAILABLE');
+      throw e;
+    }
+  }
+
+  private data<T>(env: Envelope<T>): T {
+    if (!env.ok || env.data === null)
+      throw new UserError(env.error?.message ?? t('Unknown error'), env.error?.code ?? 'INTERNAL');
+    return env.data;
+  }
+
+  async version(): Promise<string> {
+    return this.data(await this.unwrap((c) => c.version(), false)).version;
+  }
+  async installed() {
+    return this.data(await this.unwrap((c) => c.list({ global: this.global }))).packages;
+  }
+  async outdated() {
+    return this.data(await this.unwrap((c) => c.outdated({ global: this.global }))).packages;
+  }
+  async search(query: string) {
+    return this.data(await this.unwrap((c) => c.search(query), false));
+  }
+  async info(pkg: string) {
+    return this.data(await this.unwrap((c) => c.info(pkg, { files: true }), false));
+  }
+
+  private options(tools: Tool[] | undefined, overwrite: string[]) {
+    const selected = tools ?? this.config().tools;
+    return {
+      ...(selected.length > 0 ? { tools: selected } : {}),
+      ...(overwrite.length > 0 ? { overwrite } : {}),
+      ...(this.global ? { global: true } : {}),
+    };
+  }
+
+  /** Computes the plan. Nothing is written. */
+  async plan(
+    kind: ChangeKind,
+    packages: string[],
+    tools?: Tool[],
+    overwrite: string[] = [],
+  ): Promise<ChangeData> {
+    const env = await this.unwrap((c) => c.plan(kind, packages, this.options(tools, overwrite)));
+    return this.data(env);
+  }
+
+  /**
+   * Applies the exact plan that the user has just approved. `notices` are the messages of ahub
+   * meant for the user (the one about install counts).
+   */
+  async apply(
+    kind: ChangeKind,
+    packages: string[],
+    planHash: string,
+    tools?: Tool[],
+    overwrite: string[] = [],
+  ): Promise<ChangeData & { notices: string[] }> {
+    const env = await this.unwrap((c) => c.apply(kind, packages, planHash, this.options(tools, overwrite)));
+    if (!env.ok)
+      throw new UserError(
+        env.error?.message ?? t('Unknown error'),
+        env.error?.code ?? 'INTERNAL',
+        env.data ?? undefined,
+      );
+    const notices = env.warnings.filter((w) => w.code.endsWith('_NOTICE')).map((w) => w.message);
+    return { ...env.data!, notices };
+  }
+
+  /** Turns the anonymous install counts of ahub on or off. */
+  async setInstallCount(on: boolean): Promise<void> {
+    this.data(await this.unwrap((c) => c.setConfig('install-count', on ? 'on' : 'off'), false));
+  }
+}

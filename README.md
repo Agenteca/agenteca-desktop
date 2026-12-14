@@ -1,0 +1,52 @@
+# Agenteca for Windows and Linux
+
+Browse the Agenteca catalog of AI agent packages (skills, agents, commands, hooks, MCP servers), read what a package contains, install it and keep it up to date — for Claude Code, Codex, GitHub Copilot, Cursor and OpenCode — in a desktop app.
+
+> Version 0.1.0, not released yet. Each build of the `main` branch leaves an AppImage, a `.deb` package and a Windows installer in the artifacts of its [CI run](https://github.com/Agenteca/agenteca-desktop/actions). They are not signed yet: Windows SmartScreen warns before the first launch.
+
+## Requirements
+
+Nothing else to install to browse the catalog: the app includes the `ahub` command line and runs it on the Node.js built into the app.
+
+**Git** must be installed to install packages, since they come from their repositories. The `.deb` package depends on it; with the AppImage or on Windows, the app tells you when Git is missing and links to <https://git-scm.com/downloads>.
+
+## What it does
+
+- **Explore**: the official Agenteca catalog and the registries you added to `ahub`, with a search field, filters by tool and by use. Each package is a card with its tools, version and popularity.
+- **Installed** and **Updates**: what is installed where you chose, with newer versions one by one or all at once.
+- **The package page**: what it installs, what it can run on your computer (hooks, MCP servers with their exact command), every file, and the result of the security check, with a link to its page on <https://agenteca.org>.
+- **Where packages go**, at the top right: **for you, in every project** (the default: the tools' folders in your home folder), or **in a project folder** you choose. The app remembers the folders you chose.
+
+The app follows the language (English, French, Spanish, Chinese, Hindi) and the light or dark theme of the system.
+
+## Nothing is written without your agreement
+
+Installing, updating or removing first shows the **plan**: every file written, changed or removed, the configuration entries changed, what can run, and the security check. Only that exact plan is applied, after you click **Apply this plan**; if the package changed in between, nothing is written. A package that the security check blocks cannot be installed from the app.
+
+## Privacy
+
+The app has no account and no telemetry. It sends your searches to the catalogs, downloads packages from their repositories, and, after an installation from the Agenteca catalog, an anonymous install count that you can turn off. Details: [PRIVACY.md](PRIVACY.md).
+
+## Install
+
+- **Linux**: make the AppImage executable (`chmod +x Agenteca-*.AppImage`) and run it, or install the `.deb` package (`sudo apt install ./agenteca-desktop_*_amd64.deb`).
+- **Windows**: run `Agenteca-Setup-*.exe`. It installs for your account only, with no administrator rights.
+
+## Development
+
+```bash
+npm install
+npm start            # build, then open the app
+npm test             # unit tests (they run the real ahub)
+npm run lint && npm run typecheck
+npm run package:linux    # release/: AppImage and .deb
+npm run package:windows  # release/: installer (on Windows)
+```
+
+`npm run screenshot` opens the app, waits for the catalog and saves `screenshot.png`. `AGENTECA_USER_DATA` points the settings to another folder, `AGENTECA_OPEN=<package>` opens a package first, `AGENTECA_ACTION=install` computes its plan (nothing is written), `AGENTECA_THEME=dark` forces the theme. With no screen, add `--ozone-platform=headless --ozone-override-screen-size=1400,900 --disable-gpu`.
+
+The window is a page with no access to Node.js, served by the app itself under a strict content policy; it exchanges only plain messages with the main process, which checks them. The look and part of the code come from the [VS Code extension](https://github.com/Agenteca/agenteca-vscode).
+
+## License
+
+Apache-2.0. The included `ahub` (`@agenteca/cli`) is Apache-2.0 too; its third-party notices are in `resources/ahub/ahub.cjs.LEGAL.txt`.

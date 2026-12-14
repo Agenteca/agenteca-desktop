@@ -1,0 +1,203 @@
+import { execFile } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  net,
+  protocol,
+  session,
+  shell,
+} from 'electron';
+import { Controller } from './controller';
+import { ahubLanguage, t, useLanguage } from './l10n';
+import { isMessage } from './messages';
+import type { Boot, ToolId, ToWebview } from './protocol';
+import { AhubService, ahubCommand } from './service';
+import { Settings } from './settings';
+import { webviewStrings } from './view-model';
+
+/**
+ * Main process of the Agenteca app. The window is a page with no access to Node, served by the app
+ * itself (app://agenteca/); it only sends and receives plain messages. Everything that touches the
+ * computer goes through the copy of ahub included in the app, after the user approves its plan.
+ */
+
+const SCHEME = 'app';
+const HOST = 'agenteca';
+const RENDERER = path.join(__dirname, 'renderer');
+
+// Development and tests: a separate folder for the settings, a screenshot, a package to open.
+const userData = process.env.AGENTECA_USER_DATA;
+if (userData) app.setPath('userData', userData);
+const screenshot = process.argv
+  .find((a) => a === '--screenshot' || a.startsWith('--screenshot='))
+  ?.replace(/^--screenshot=?/, '');
+
+protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true } }]);
+if (!app.requestSingleInstanceLock()) app.quit();
+Menu.setApplicationMenu(null);
+
+let win: BrowserWindow | undefined;
+
+function post(message: ToWebview): void {
+  if (process.env.AGENTECA_DEBUG) {
+    const short = (key: string, value: unknown) =>
+      ['pkg', 'plan', 'catalog', 'installed', 'updates', 'usages'].includes(key) && value ? '…' : value;
+    console.log('→', JSON.stringify(message, short));
+  }
+  if (win && !win.isDestroyed()) win.webContents.send('agenteca:message', message);
+}
+
+function ahubScript(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'ahub', 'ahub.cjs')
+    : path.join(__dirname, 'ahub', 'ahub.cjs');
+}
+
+/** Serves the files of the window, and nothing outside its folder. */
+function serveRenderer(): void {
+  protocol.handle(SCHEME, (request) => {
+    const url = new URL(request.url);
+    const file = path.normalize(path.join(RENDERER, decodeURIComponent(url.pathname)));
+    if (url.host !== HOST || !file.startsWith(RENDERER + path.sep))
+      return new Response('Not found', { status: 404 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+}
+
+/** No navigation, no new window, no permission, no embedded page: the window stays the app. */
+function lockDown(): void {
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('will-navigate', (event) => event.preventDefault());
+    contents.on('will-attach-webview', (event) => event.preventDefault());
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  });
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+}
+
+function hasGit(): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile('git', ['--version'], { timeout: 10_000, windowsHide: true }, (error) => resolve(!error));
+  });
+}
+
+async function main(): Promise<void> {
+  await app.whenReady();
+  const lang = useLanguage(app.getPreferredSystemLanguages()[0] ?? app.getLocale());
+  const theme = process.env.AGENTECA_THEME;
+  if (theme === 'dark' || theme === 'light') nativeTheme.themeSource = theme;
+  serveRenderer();
+  lockDown();
+
+  const settings = new Settings(path.join(app.getPath('userData'), 'settings.json'));
+  const command = ahubCommand({ script: ahubScript(), runtime: process.execPath });
+  const service = new AhubService(() => {
+    const s = settings.get();
+    return {
+      ahubPath: command.ahubPath,
+      binArgs: command.binArgs,
+      // ahub answers in the language of the app.
+      env: { ...process.env, ...command.env, AHUB_LANG: ahubLanguage(lang) },
+      tools: [],
+      scope: s.scope,
+      ...(s.project ? { cwd: s.project } : {}),
+    };
+  });
+  const controller = new Controller(
+    service,
+    settings,
+    {
+      openExternal: (url) => {
+        if (/^https:\/\//.test(url)) void shell.openExternal(url);
+      },
+      chooseFolder: async () => {
+        const options = { title: t('Choose a project folder'), properties: ['openDirectory' as const] };
+        const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+        return result.canceled ? undefined : result.filePaths[0];
+      },
+      notify: async (message, buttons) => {
+        const options = {
+          type: 'info' as const,
+          title: 'Agenteca',
+          message,
+          buttons,
+          defaultId: 0,
+          cancelId: 0,
+        };
+        const result = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+        return result.response;
+      },
+      hasGit,
+    },
+    post,
+  );
+  await controller.checkGit();
+
+  const boot: Boot = { lang, strings: webviewStrings() };
+  ipcMain.handle('agenteca:boot', (event) => (event.sender === win?.webContents ? boot : undefined));
+  ipcMain.on('agenteca:message', (event, message: unknown) => {
+    if (event.sender !== win?.webContents || !isMessage(message)) return;
+    void controller.receive(message);
+  });
+
+  win = new BrowserWindow({
+    width: 1240,
+    height: 820,
+    minWidth: 860,
+    minHeight: 560,
+    title: 'Agenteca',
+    icon: path.join(__dirname, 'icon.png'),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b0c14' : '#fafaff',
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  });
+  win.once('ready-to-show', () => win?.show());
+  win.on('closed', () => {
+    win = undefined;
+  });
+  app.on('second-instance', () => {
+    if (win?.isMinimized()) win.restore();
+    win?.focus();
+  });
+  await win.loadURL(`${SCHEME}://${HOST}/index.html`);
+
+  if (screenshot !== undefined) await takeScreenshot(controller, screenshot || 'screenshot.png');
+}
+
+/** `--screenshot[=file]`: an image of the window once the catalog is shown, then quit (development). */
+async function takeScreenshot(controller: Controller, file: string): Promise<void> {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  await wait(Number(process.env.AGENTECA_SCREENSHOT_WAIT ?? 8000));
+  const open = process.env.AGENTECA_OPEN;
+  if (open) {
+    await controller.receive({ type: 'open', ref: open });
+    const action = process.env.AGENTECA_ACTION;
+    const tools = process.env.AGENTECA_TOOLS?.split(',').filter(Boolean) as ToolId[] | undefined;
+    if (action === 'install' || action === 'update' || action === 'remove')
+      await controller.receive({ type: 'plan', action, ...(tools ? { tools } : {}) });
+    await wait(1500);
+  }
+  const image = await win!.webContents.capturePage();
+  writeFileSync(path.resolve(file), image.toPNG());
+  app.quit();
+}
+
+app.on('window-all-closed', () => app.quit());
+main().catch((e: unknown) => {
+  dialog.showErrorBox('Agenteca', e instanceof Error ? (e.stack ?? e.message) : String(e));
+  app.exit(1);
+});

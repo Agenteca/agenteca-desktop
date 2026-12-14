@@ -1,0 +1,209 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import type { ChangeData, InfoData, SearchResultData } from '@agenteca/cli/client';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { Controller, type DesktopUi } from '../../src/controller';
+import type { PanelState, SidebarState, ToWebview } from '../../src/protocol';
+import { type AhubService, UserError } from '../../src/service';
+import { Settings } from '../../src/settings';
+
+const dirs: string[] = [];
+afterAll(async () => {
+  await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true })));
+});
+
+const results = [
+  {
+    name: 'pdf',
+    registry: 'agenteca',
+    source: 'git',
+    version: '1.0.0',
+    tools: ['claude', 'codex'],
+    tags: ['documents'],
+  },
+  {
+    name: 'review',
+    registry: 'agenteca',
+    source: 'git',
+    version: '2.0.0',
+    tools: ['codex'],
+    tags: ['code-review'],
+  },
+] as unknown as SearchResultData[];
+
+const info = {
+  name: 'pdf',
+  version: '1.0.0',
+  dep: 'anthropics/skills/skills/pdf',
+  contents: { skills: ['pdf'], agents: [], commands: [], instructions: [], hooks: [], mcpServers: [] },
+  mcpServers: [],
+  dependencies: [],
+  scan: { blocked: false, summary: { critical: 0, warning: 0, info: 0 }, findings: [] },
+  files: [{ path: 'SKILL.md', size: 10, text: 'hello' }],
+} as unknown as InfoData;
+
+const plan = {
+  planHash: 'a'.repeat(64),
+  scope: 'user',
+  targets: ['claude'],
+  packages: [{ name: 'pdf', identity: 'x', change: 'added' }],
+  removedPackages: [],
+  files: [{ path: '.claude/skills/pdf/SKILL.md', action: 'create' }],
+  removals: [],
+  configFiles: [],
+  executables: [],
+  conflicts: [],
+  scan: { blocked: false, summary: { critical: 0, warning: 0, info: 0 }, findings: [] },
+} as unknown as ChangeData;
+
+async function setup(overrides: Partial<Record<keyof AhubService, unknown>> = {}) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'agenteca-desktop-ctl-'));
+  dirs.push(dir);
+  const service = {
+    installed: vi.fn(async () => []),
+    outdated: vi.fn(async () => []),
+    search: vi.fn(async () => ({ results, failures: [] })),
+    info: vi.fn(async () => info),
+    plan: vi.fn(async () => plan),
+    apply: vi.fn(async () => ({
+      ...plan,
+      applied: true,
+      result: { written: ['a'], removed: [] },
+      notices: [],
+    })),
+    setInstallCount: vi.fn(async () => undefined),
+    ...overrides,
+  } as unknown as AhubService;
+  const ui: DesktopUi = {
+    openExternal: vi.fn(),
+    chooseFolder: vi.fn(async () => path.join(dir, 'my-project')),
+    notify: vi.fn(async () => 1),
+    hasGit: vi.fn(async () => false),
+  };
+  const settings = new Settings(path.join(dir, 'settings.json'));
+  const sent: ToWebview[] = [];
+  const controller = new Controller(service, settings, ui, (m) => sent.push(m));
+  const last = <T extends ToWebview['type']>(type: T) =>
+    sent.filter((m) => m.type === type).at(-1)?.state as T extends 'sidebar'
+      ? SidebarState
+      : T extends 'panel'
+        ? PanelState | null
+        : Extract<ToWebview, { type: 'context' }>['state'];
+  return { controller, service, ui, settings, sent, last, dir };
+}
+
+describe('controller of the window', () => {
+  it('starts for the user, in every project, and lists the catalog', async () => {
+    const { controller, last } = await setup();
+    await controller.checkGit();
+    await controller.receive({ type: 'ready' });
+    expect(last('context')).toEqual({ scope: 'user', recents: [], gitMissing: true });
+    expect(last('panel')).toBeNull();
+    const sidebar = last('sidebar');
+    expect(sidebar.loading).toBe(false);
+    expect(sidebar.catalog.map((c) => c.ref)).toEqual(['pdf@agenteca', 'review@agenteca']);
+    expect(sidebar.usages.map((u) => u.tag)).toEqual(['code-review', 'documents']);
+  });
+
+  it('filters by tool and by use without asking ahub again', async () => {
+    const { controller, service, last } = await setup();
+    await controller.receive({ type: 'ready' });
+    await controller.receive({ type: 'usage', tag: 'documents' });
+    expect(last('sidebar').catalog.map((c) => c.name)).toEqual(['pdf']);
+    expect(service.search).toHaveBeenCalledTimes(1);
+    await controller.receive({ type: 'search', query: '', tools: ['codex'] });
+    expect(last('sidebar').catalog.map((c) => c.name)).toEqual(['pdf']);
+    await controller.receive({ type: 'usage' });
+    expect(last('sidebar').catalog.map((c) => c.name)).toEqual(['pdf', 'review']);
+  });
+
+  it('shows a package, then applies only the plan the user approved', async () => {
+    const { controller, service, ui, last } = await setup();
+    await controller.receive({ type: 'ready' });
+    await controller.receive({ type: 'act', ref: 'pdf@agenteca', action: 'install' });
+    const panel = last('panel')!;
+    expect(panel.pkg?.name).toBe('pdf');
+    expect(panel.plan?.write).toEqual([{ path: '.claude/skills/pdf/SKILL.md', action: 'create' }]);
+    expect(service.plan).toHaveBeenCalledWith('add', ['pdf@agenteca'], undefined, []);
+
+    await controller.receive({ type: 'apply', planHash: 'b'.repeat(64) });
+    expect(service.apply).not.toHaveBeenCalled();
+    await controller.receive({ type: 'apply', planHash: plan.planHash });
+    expect(service.apply).toHaveBeenCalledWith('add', ['pdf@agenteca'], plan.planHash, undefined, []);
+    expect(last('panel')).toMatchObject({ done: '1 file(s) written, 0 removed.', pkg: { installed: true } });
+    expect(ui.notify).not.toHaveBeenCalled();
+  });
+
+  it('refuses to apply a plan blocked by the security check', async () => {
+    const blocked = { ...plan, scan: { ...plan.scan, blocked: true } };
+    const { controller, service } = await setup({ plan: vi.fn(async () => blocked) });
+    await controller.receive({ type: 'act', ref: 'pdf@agenteca', action: 'install' });
+    await controller.receive({ type: 'apply', planHash: plan.planHash });
+    expect(service.apply).not.toHaveBeenCalled();
+  });
+
+  it('asks for the tools when none is found, then plans for them', async () => {
+    const planFn = vi
+      .fn()
+      .mockRejectedValueOnce(new UserError('no target', 'NO_TARGET'))
+      .mockResolvedValueOnce(plan);
+    const { controller, service, last } = await setup({ plan: planFn });
+    await controller.receive({ type: 'act', ref: 'pdf@agenteca', action: 'install' });
+    expect(last('panel')).toMatchObject({ chooseTools: true });
+    await controller.receive({ type: 'plan', action: 'install', tools: ['claude'] });
+    expect(service.plan).toHaveBeenLastCalledWith('add', ['pdf@agenteca'], ['claude'], []);
+    expect(last('panel')!.plan).toBeDefined();
+  });
+
+  it('passes on the notice about install counts, and turns them off on request', async () => {
+    const apply = vi.fn(async () => ({
+      ...plan,
+      result: { written: [], removed: [] },
+      notices: ['Counts…'],
+    }));
+    const { controller, service, ui } = await setup({ apply });
+    await controller.receive({ type: 'act', ref: 'pdf@agenteca', action: 'install' });
+    await controller.receive({ type: 'apply', planHash: plan.planHash });
+    expect(ui.notify).toHaveBeenCalledWith('Counts…', ['OK', 'Turn off']);
+    expect(service.setInstallCount).toHaveBeenCalledWith(false);
+  });
+
+  it('moves to a project folder, remembers it, and back to the user', async () => {
+    const { controller, settings, last, dir } = await setup();
+    await controller.receive({ type: 'chooseProject' });
+    const folder = path.join(dir, 'my-project');
+    expect(settings.get()).toEqual({ scope: 'project', project: folder, recents: [folder] });
+    expect(last('context')).toMatchObject({
+      scope: 'project',
+      project: { path: folder, name: 'my-project' },
+    });
+    await controller.receive({ type: 'useUser' });
+    expect(last('context')).toMatchObject({ scope: 'user', recents: [{ path: folder }] });
+    await controller.receive({ type: 'useProject', path: folder });
+    expect(last('context')).toMatchObject({ scope: 'project' });
+    // A folder that was never chosen in the app is ignored.
+    await controller.receive({ type: 'useProject', path: '/etc' });
+    expect(settings.get().project).toBe(folder);
+  });
+
+  it('opens only https links', async () => {
+    const { controller, ui } = await setup();
+    await controller.receive({ type: 'openWeb', url: 'file:///etc/passwd' });
+    await controller.receive({ type: 'openWeb', url: 'https://agenteca.org/packages/pdf' });
+    await controller.receive({ type: 'getGit' });
+    expect(ui.openExternal).toHaveBeenCalledTimes(2);
+    expect(ui.openExternal).toHaveBeenCalledWith('https://agenteca.org/packages/pdf');
+  });
+
+  it('closes the package, and drops the answer of a package closed meanwhile', async () => {
+    let release!: () => void;
+    const slow = vi.fn(() => new Promise<InfoData>((resolve) => (release = () => resolve(info))));
+    const { controller, last } = await setup({ info: slow });
+    const opening = controller.receive({ type: 'open', ref: 'pdf@agenteca' });
+    await controller.receive({ type: 'close' });
+    release();
+    await opening;
+    expect(last('panel')).toBeNull();
+  });
+});

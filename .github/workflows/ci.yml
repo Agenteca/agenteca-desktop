@@ -1,0 +1,66 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Lint
+        run: npm run lint
+      - name: Types
+        run: npm run typecheck
+      - name: Format
+        run: npx prettier --check .
+      - name: Tests
+        run: npm test
+
+  # Packages, kept as artifacts of the run: nothing is published.
+  package:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            script: package:linux
+          - os: windows-latest
+            script: package:windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Package
+        run: npm run ${{ matrix.script }}
+      # The packaged app opens, shows the catalog read through its own ahub, and saves an image.
+      - name: Smoke test
+        if: runner.os == 'Linux'
+        env:
+          AGENTECA_USER_DATA: ${{ runner.temp }}/agenteca-data
+          AGENTECA_OPEN: pdf@agenteca
+        run: |
+          xvfb-run -a release/linux-unpacked/agenteca --no-sandbox --disable-gpu --screenshot=release/screenshot.png
+          test -s release/screenshot.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agenteca-${{ runner.os }}
+          path: |
+            release/*.AppImage
+            release/*.deb
+            release/*.exe
+            release/screenshot.png
+          if-no-files-found: error
+          retention-days: 14
