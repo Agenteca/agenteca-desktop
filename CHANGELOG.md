@@ -8,6 +8,10 @@
 
 - Ten more tools to install into: Antigravity, CodeBuddy, DeepSeek Harness (skills only), Gemini CLI, Kimi Code, Mistral Vibe, Qoder, Qwen Code, TRAE and ZCode (with `@agenteca/cli` 0.4.0).
 
+### Changed
+
+- With fifteen tools, the tool filter shows five main tools and a More tools pill that opens the whole list; a tool you chose stays shown. A package that works with every tool says "All 15 tools" instead of fifteen dots. The list of tools to install for is in two columns.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added
