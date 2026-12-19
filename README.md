@@ -2,7 +2,7 @@
 
 Browse the Agenteca catalog of AI agent packages (skills, agents, commands, hooks, MCP servers), read what a package contains, install it and keep it up to date — for Claude Code, Codex, GitHub Copilot, Cursor and OpenCode — in a desktop app.
 
-> Version 0.1.0, not released yet. Each build of the `main` branch leaves an AppImage, a `.deb` package and a Windows installer in the artifacts of its [CI run](https://github.com/Agenteca/agenteca-desktop/actions). They are not signed yet: Windows SmartScreen warns before the first launch.
+> Version 0.1.0. Download it from [agenteca.org/download](https://agenteca.org/download), or from the [latest release](https://github.com/Agenteca/agenteca-desktop/releases/latest): `Agenteca-Setup.exe` (Windows), `agenteca_amd64.deb` (Ubuntu, Debian) or `Agenteca-x86_64.AppImage` (other distributions). The Windows installer is not signed yet: Windows SmartScreen warns before the first launch.
 
 ## Requirements
 
@@ -29,8 +29,9 @@ The app has no account and no telemetry. It sends your searches to the catalogs,
 
 ## Install
 
-- **Linux**: make the AppImage executable (`chmod +x Agenteca-*.AppImage`) and run it, or install the `.deb` package (`sudo apt install ./agenteca-desktop_*_amd64.deb`).
-- **Windows**: run `Agenteca-Setup-*.exe`. It installs for your account only, with no administrator rights.
+- **Ubuntu, Debian**: `sudo apt install ./agenteca_amd64.deb` (it also installs Git if needed).
+- **Other Linux distributions**: make the AppImage executable (`chmod +x Agenteca-x86_64.AppImage`) and run it.
+- **Windows**: run `Agenteca-Setup.exe`. It installs for your account only, with no administrator rights.
 
 ## Development
 

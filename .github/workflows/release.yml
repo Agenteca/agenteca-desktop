@@ -1,0 +1,62 @@
+name: Release
+# Builds the app for Linux and Windows when a tag vX.Y.Z is pushed, and attaches the packages to the
+# GitHub release of that tag. Their names have no version, so that the links of the site
+# (…/releases/latest/download/<name>) always give the latest version.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            script: package:linux
+          - os: windows-latest
+            script: package:windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tag must match package.json
+        shell: bash
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+        if: runner.os == 'Linux'
+      - name: Package
+        run: npm run ${{ matrix.script }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ runner.os }}
+          path: |
+            release/*.AppImage
+            release/*.deb
+            release/*.exe
+          if-no-files-found: error
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Checksums
+        run: cd packages && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" packages/* --verify-tag \
+            --title "Agenteca $GITHUB_REF_NAME" \
+            --notes "Agenteca for Windows and Linux. See CHANGELOG.md. The Windows installer is not signed yet, so Windows SmartScreen warns before the first launch."

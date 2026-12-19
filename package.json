@@ -69,7 +69,8 @@
     "deb": {
       "depends": [
         "git"
-      ]
+      ],
+      "artifactName": "agenteca_${arch}.deb"
     },
     "win": {
       "target": [
@@ -81,10 +82,10 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "Agenteca-Setup-${version}.${ext}"
+      "artifactName": "Agenteca-Setup.exe"
     },
     "appImage": {
-      "artifactName": "Agenteca-${version}-${arch}.${ext}"
+      "artifactName": "Agenteca-${arch}.AppImage"
     }
   },
   "devDependencies": {
