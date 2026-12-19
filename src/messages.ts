@@ -1,6 +1,22 @@
 import type { FromWebview } from './protocol';
 
-const TOOLS = new Set(['claude', 'codex', 'copilot', 'cursor', 'opencode']);
+const TOOLS = new Set([
+  'claude',
+  'codex',
+  'copilot',
+  'cursor',
+  'opencode',
+  'antigravity',
+  'codebuddy',
+  'deepseek',
+  'gemini',
+  'kimi',
+  'mistral',
+  'qoder',
+  'qwen',
+  'trae',
+  'zcode',
+]);
 const ACTIONS = new Set(['install', 'update', 'remove']);
 const TABS = new Set(['catalog', 'installed', 'updates']);
 const SIMPLE = new Set([

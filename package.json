@@ -3,7 +3,7 @@
   "productName": "Agenteca",
   "desktopName": "agenteca.desktop",
   "version": "0.1.0",
-  "description": "Find, read and install AI agent packages (skills, agents, commands, hooks, MCP servers) from the Agenteca catalog, for Claude Code, Codex, Copilot, Cursor and OpenCode.",
+  "description": "Find, read and install AI agent packages (skills, agents, commands, hooks, MCP servers) from the Agenteca catalog, for Claude Code, Codex, GitHub Copilot, Cursor, OpenCode, Gemini CLI, Antigravity, Qwen Code, Kimi Code, Mistral Vibe and more.",
   "license": "Apache-2.0",
   "private": true,
   "author": {

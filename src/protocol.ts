@@ -3,7 +3,22 @@
  * on the right). Only plain data crosses: the window never runs ahub and never receives a function.
  */
 
-export type ToolId = 'claude' | 'codex' | 'copilot' | 'cursor' | 'opencode';
+export type ToolId =
+  | 'claude'
+  | 'codex'
+  | 'copilot'
+  | 'cursor'
+  | 'opencode'
+  | 'antigravity'
+  | 'codebuddy'
+  | 'deepseek'
+  | 'gemini'
+  | 'kimi'
+  | 'mistral'
+  | 'qoder'
+  | 'qwen'
+  | 'trae'
+  | 'zcode';
 
 export interface Card {
   /** Reference passed to ahub (identity, name@registry…). */

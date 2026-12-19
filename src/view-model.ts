@@ -21,7 +21,23 @@ export function hasChanges(plan: ChangeData): boolean {
   );
 }
 
-const TOOL_IDS: ToolId[] = ['claude', 'codex', 'copilot', 'cursor', 'opencode'];
+const TOOL_IDS: ToolId[] = [
+  'claude',
+  'codex',
+  'copilot',
+  'cursor',
+  'opencode',
+  'antigravity',
+  'codebuddy',
+  'deepseek',
+  'gemini',
+  'kimi',
+  'mistral',
+  'qoder',
+  'qwen',
+  'trae',
+  'zcode',
+];
 const asTools = (list: string[] | undefined): ToolId[] =>
   (list ?? []).filter((x): x is ToolId => (TOOL_IDS as string[]).includes(x));
 

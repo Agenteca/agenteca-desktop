@@ -1,6 +1,6 @@
 # Agenteca for Windows and Linux
 
-Browse the Agenteca catalog of AI agent packages (skills, agents, commands, hooks, MCP servers), read what a package contains, install it and keep it up to date — for Claude Code, Codex, GitHub Copilot, Cursor and OpenCode — in a desktop app.
+Browse the Agenteca catalog of AI agent packages (skills, agents, commands, hooks, MCP servers), read what a package contains, install it and keep it up to date — for Claude Code, Codex, GitHub Copilot, Cursor, OpenCode, Gemini CLI, Antigravity, Qwen Code, Kimi Code, Mistral Vibe and more — in a desktop app.
 
 > Version 0.1.0. Download it from [agenteca.org/download](https://agenteca.org/download), or from the [latest release](https://github.com/Agenteca/agenteca-desktop/releases/latest): `Agenteca-Setup.exe` (Windows), `agenteca_amd64.deb` (Ubuntu, Debian) or `Agenteca-x86_64.AppImage` (other distributions). The Windows installer is not signed yet: Windows SmartScreen warns before the first launch.
 
