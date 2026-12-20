@@ -25,7 +25,11 @@ Installing, updating or removing first shows the **plan**: every file written, c
 
 ## Privacy
 
-The app has no account and no telemetry. It sends your searches to the catalogs, downloads packages from their repositories, and, after an installation from the Agenteca catalog, an anonymous install count that you can turn off. Details: [PRIVACY.md](PRIVACY.md).
+The app has no account and no telemetry. It sends your searches to the catalogs, downloads packages from their repositories, and, after an installation from the Agenteca catalog, an anonymous install count that you can turn off. At start, it asks GitHub whether a newer version of the app exists. Details: [PRIVACY.md](PRIVACY.md).
+
+## Code signing policy
+
+The Windows installer is to be signed through SignPath: see the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## Install
 

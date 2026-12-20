@@ -5,6 +5,7 @@
 ### Added
 
 - Updates of the app: a few seconds after the start, the app says when a newer version exists, and offers to update now, later, or to skip that version. Nothing is downloaded before you agree. The Windows installer and the AppImage update themselves and install the new version when the app restarts; the .deb package opens the download page. An app installed from a store is updated by the store. `AGENTECA_NO_UPDATE_CHECK=1` turns the check off.
+- Signing of the Windows installer through SignPath, once the project is accepted by SignPath Foundation: the release workflow sends the installer to SignPath, waits for an approver, then updates `latest.yml` for the signed file ([code signing policy](CODE_SIGNING_POLICY.md)).
 - Packages for the stores: a snap (base core24, classic confinement) for the Snap Store, and an MSIX package for the Microsoft Store. The release workflow uploads the snap when the secret `SNAPCRAFT_STORE_CREDENTIALS` exists, and keeps the MSIX package as an artifact to upload in Partner Center. The workflow can also be run by hand, to build without releasing.
 
 ## [0.3.0] - 2026-12-20
