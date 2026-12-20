@@ -119,7 +119,8 @@
         "confinement": "classic",
         "grade": "stable",
         "summary": "Catalog of skills and extensions for AI coding assistants",
-        "useDestructiveMode": true
+        "useDestructiveMode": true,
+        "plugs": []
       }
     }
   },

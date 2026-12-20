@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The snap declares no interface (plugs): the Snap Store refuses them in a snap with classic confinement.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added
