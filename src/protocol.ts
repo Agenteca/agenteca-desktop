@@ -13,6 +13,7 @@ export type ToolId =
   | 'codebuddy'
   | 'deepseek'
   | 'gemini'
+  | 'junie'
   | 'kimi'
   | 'mistral'
   | 'qoder'

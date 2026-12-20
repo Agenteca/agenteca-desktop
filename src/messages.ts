@@ -10,6 +10,7 @@ const TOOLS = new Set([
   'codebuddy',
   'deepseek',
   'gemini',
+  'junie',
   'kimi',
   'mistral',
   'qoder',

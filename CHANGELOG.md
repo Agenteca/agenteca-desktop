@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Junie, the coding agent of JetBrains, among the tools to install into (with `@agenteca/cli` 0.5.0).
+
 ## [0.2.1] - 2026-12-20
 
 ### Changed

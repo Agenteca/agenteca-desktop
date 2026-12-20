@@ -44,6 +44,7 @@ const TOOLS: Array<{ id: ToolId; label: string }> = [
   { id: 'codebuddy', label: 'CodeBuddy' },
   { id: 'deepseek', label: 'DeepSeek Harness' },
   { id: 'gemini', label: 'Gemini CLI' },
+  { id: 'junie', label: 'Junie (JetBrains)' },
   { id: 'kimi', label: 'Kimi Code' },
   { id: 'mistral', label: 'Mistral Vibe' },
   { id: 'qoder', label: 'Qoder' },
