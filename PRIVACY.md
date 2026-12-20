@@ -6,7 +6,7 @@ This policy covers the Agenteca desktop app for Windows and Linux (this reposito
 
 ## In short
 
-The app has no account and no telemetry, and sends no crash reports. To show the catalog, it asks the catalogs for packages. When you install or update a package listed in an Agenteca catalog, `ahub` tells that catalog the package name, its version and the target tool, so that installs can be counted: no identifier, no IP address kept, nothing about your project. You can turn this off.
+The app has no account and no telemetry, and sends no crash reports. At start, it asks GitHub whether a newer version exists. To show the catalog, it asks the catalogs for packages. When you install or update a package listed in an Agenteca catalog, `ahub` tells that catalog the package name, its version and the target tool, so that installs can be counted: no identifier, no IP address kept, nothing about your project. You can turn this off.
 
 ## What stays on your computer
 
@@ -15,12 +15,13 @@ The app has no account and no telemetry, and sends no crash reports. To show the
 
 ## Network requests
 
-| Destination                                                                      | When                                                            | What it receives                                                                                                                            |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| The Agenteca catalog (`agenteca.org`) and the catalogs you added to `ahub`       | When the app shows the catalog, or you search or open a package | Your search words, the names of the packages you open, your IP address                                                                      |
-| The Agenteca catalog that lists a package you install or update                  | After an installation or update, unless install counts are off  | The package name, its version, the target tool, your IP address (used for one day in memory to count one computer once, never written down) |
-| The git hosts of the packages (for example GitHub)                               | When you open, install or update a package                      | The repository requested, your IP address, and the credentials of your own git configuration for private repositories                       |
-| The page you open with a link of the app (a package page, the Git download page) | When you click it                                               | What your browser sends to any website                                                                                                      |
+| Destination                                                                      | When                                                                                                                                 | What it receives                                                                                                                            |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Agenteca catalog (`agenteca.org`) and the catalogs you added to `ahub`       | When the app shows the catalog, or you search or open a package                                                                      | Your search words, the names of the packages you open, your IP address                                                                      |
+| The Agenteca catalog that lists a package you install or update                  | After an installation or update, unless install counts are off                                                                       | The package name, its version, the target tool, your IP address (used for one day in memory to count one computer once, never written down) |
+| The git hosts of the packages (for example GitHub)                               | When you open, install or update a package                                                                                           | The repository requested, your IP address, and the credentials of your own git configuration for private repositories                       |
+| GitHub (`api.github.com`, `github.com`)                                          | A few seconds after the app starts, unless it comes from the Microsoft Store or the Snap Store, or `AGENTECA_NO_UPDATE_CHECK` is set | The request for the latest version of the app, your IP address. The new version is downloaded from GitHub only after you choose to update   |
+| The page you open with a link of the app (a package page, the Git download page) | When you click it                                                                                                                    | What your browser sends to any website                                                                                                      |
 
 The git hosts and the catalogs you add handle that information under their own privacy policies. The Agenteca catalog handles it as described on <https://agenteca.org/privacy>.
 

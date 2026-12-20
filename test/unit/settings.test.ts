@@ -43,4 +43,12 @@ describe('settings', () => {
     );
     expect(new Settings(f).get()).toEqual({ scope: 'user', recents: ['/ok'] });
   });
+
+  it('remembers a skipped version of the app, and nothing that is not a version', async () => {
+    const f = await file();
+    const settings = new Settings(f);
+    settings.update({ skippedVersion: '0.4.0' });
+    expect(new Settings(f).get().skippedVersion).toBe('0.4.0');
+    expect(new Settings(await file('{"skippedVersion":"../x"}')).get().skippedVersion).toBeUndefined();
+  });
 });

@@ -8,6 +8,8 @@ export interface SettingsData {
   project?: string;
   /** Project folders chosen before, most recent first. */
   recents: string[];
+  /** A new version the user chose to skip: the app does not offer it again. */
+  skippedVersion?: string;
 }
 
 const MAX_RECENTS = 8;
@@ -21,7 +23,11 @@ function valid(raw: unknown): SettingsData {
     : [];
   const project = typeof r.project === 'string' && path.isAbsolute(r.project) ? r.project : undefined;
   const scope = r.scope === 'project' && project ? 'project' : 'user';
-  return { scope, ...(project ? { project } : {}), recents };
+  const skippedVersion =
+    typeof r.skippedVersion === 'string' && /^\d+\.\d+\.\d+$/.test(r.skippedVersion)
+      ? r.skippedVersion
+      : undefined;
+  return { scope, ...(project ? { project } : {}), recents, ...(skippedVersion ? { skippedVersion } : {}) };
 }
 
 /** Settings kept in a JSON file of the app's own folder (`settings.json`). */

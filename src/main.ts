@@ -14,12 +14,14 @@ import {
   session,
   shell,
 } from 'electron';
+import { AppImageUpdater, NsisUpdater } from 'electron-updater';
 import { Controller } from './controller';
 import { ahubLanguage, t, useLanguage } from './l10n';
 import { isMessage } from './messages';
 import type { Boot, ToolId, ToWebview } from './protocol';
 import { AhubService, ahubCommand } from './service';
 import { Settings } from './settings';
+import { LATEST_RELEASE, offerUpdate, type SelfUpdater, updateKind } from './updates';
 import { webviewStrings } from './view-model';
 
 /**
@@ -176,6 +178,61 @@ async function main(): Promise<void> {
   await win.loadURL(`${SCHEME}://${HOST}/index.html`);
 
   if (screenshot !== undefined) await takeScreenshot(controller, screenshot || 'screenshot.png');
+  else setTimeout(() => void checkForUpdate(settings), 5000);
+}
+
+/** The Windows installer and the AppImage update themselves; nothing is downloaded before the user agrees. */
+function selfUpdater(): SelfUpdater {
+  const updater = process.platform === 'win32' ? new NsisUpdater() : new AppImageUpdater();
+  updater.autoDownload = false;
+  updater.autoInstallOnAppQuit = false;
+  updater.logger = null;
+  return {
+    check: async () => (await updater.checkForUpdates())?.updateInfo.version,
+    download: async () => {
+      await updater.downloadUpdate();
+    },
+    install: (now) => {
+      if (now) updater.quitAndInstall();
+      else updater.autoInstallOnAppQuit = true;
+    },
+  };
+}
+
+/** Once, a few seconds after the start: is there a newer version of the app? */
+async function checkForUpdate(settings: Settings): Promise<void> {
+  const kind = updateKind({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    windowsStore: process.windowsStore,
+    env: process.env,
+  });
+  await offerUpdate(kind, {
+    currentVersion: app.getVersion(),
+    ...(settings.get().skippedVersion ? { skippedVersion: settings.get().skippedVersion } : {}),
+    skip: (version) => settings.update({ skippedVersion: version }),
+    ask: async (message, buttons, cancel) => {
+      const options = {
+        type: 'info' as const,
+        title: 'Agenteca',
+        message,
+        buttons,
+        defaultId: 0,
+        cancelId: cancel,
+      };
+      const result = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+      return result.response;
+    },
+    openExternal: (url) => void shell.openExternal(url),
+    latestTag: async () => {
+      const response = await net.fetch(LATEST_RELEASE, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Agenteca-desktop' },
+      });
+      if (!response.ok) return undefined;
+      return ((await response.json()) as { tag_name?: string }).tag_name;
+    },
+    selfUpdater,
+  });
 }
 
 /** `--screenshot[=file]`: an image of the window once the catalog is shown, then quit (development). */

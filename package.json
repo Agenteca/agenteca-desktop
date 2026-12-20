@@ -31,8 +31,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "screenshot": "npm run build && electron . --screenshot",
-    "package:linux": "npm run build -- --production && electron-builder --linux AppImage deb --publish never",
-    "package:windows": "npm run build -- --production && electron-builder --win nsis --publish never"
+    "package:linux": "npm run build -- --production && electron-builder --linux AppImage deb snap --publish never",
+    "package:windows": "npm run build -- --production && electron-builder --win nsis appx --publish never"
   },
   "build": {
     "appId": "org.agenteca.desktop",
@@ -57,12 +57,13 @@
     "linux": {
       "target": [
         "AppImage",
-        "deb"
+        "deb",
+        "snap"
       ],
       "category": "Development",
       "icon": "build/icon.png",
       "executableName": "agenteca",
-      "synopsis": "Catalog of AI agent packages",
+      "synopsis": "Catalog of skills and extensions for AI coding assistants",
       "maintainer": "Agenteca <agenteca@proton.me>",
       "syncDesktopName": true
     },
@@ -74,7 +75,8 @@
     },
     "win": {
       "target": [
-        "nsis"
+        "nsis",
+        "appx"
       ],
       "icon": "build/icon.png"
     },
@@ -86,6 +88,39 @@
     },
     "appImage": {
       "artifactName": "Agenteca-${arch}.AppImage"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Agenteca",
+        "repo": "agenteca-desktop"
+      }
+    ],
+    "appx": {
+      "identityName": "Agenteca.Agenteca",
+      "publisher": "CN=00000000-0000-0000-0000-000000000000",
+      "publisherDisplayName": "Agenteca",
+      "applicationId": "Agenteca",
+      "displayName": "Agenteca",
+      "backgroundColor": "#0b0c14",
+      "languages": [
+        "en-US",
+        "fr-FR",
+        "es-ES",
+        "zh-CN",
+        "hi-IN"
+      ],
+      "artifactName": "Agenteca-Store.appx"
+    },
+    "snapcraft": {
+      "base": "core24",
+      "artifactName": "agenteca_${arch}.snap",
+      "core24": {
+        "confinement": "classic",
+        "grade": "stable",
+        "summary": "Catalog of skills and extensions for AI coding assistants",
+        "useDestructiveMode": true
+      }
     }
   },
   "devDependencies": {
@@ -95,6 +130,7 @@
     "@types/node": "^22.10.0",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "esbuild": "^0.24.2",
     "eslint": "^9.17.0",
     "prettier": "^3.4.2",
