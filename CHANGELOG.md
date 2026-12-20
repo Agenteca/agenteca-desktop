@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
 ### Added
 
 - Updates of the app: a few seconds after the start, the app says when a newer version exists, and offers to update now, later, or to skip that version. Nothing is downloaded before you agree. The Windows installer and the AppImage update themselves and install the new version when the app restarts; the .deb package opens the download page. An app installed from a store is updated by the store. `AGENTECA_NO_UPDATE_CHECK=1` turns the check off.
