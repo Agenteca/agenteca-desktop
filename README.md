@@ -29,7 +29,7 @@ The app has no account and no telemetry. It sends your searches to the catalogs,
 
 ## Code signing policy
 
-The Windows installer is to be signed through SignPath: see the [code signing policy](CODE_SIGNING_POLICY.md).
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org), for the Windows installer: see the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## Install
 
