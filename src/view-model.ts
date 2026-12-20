@@ -169,20 +169,27 @@ export function planView(kind: PlanView['kind'], plan: ChangeData): PlanView {
 const USAGE_LABELS: Record<string, () => string> = {
   'agent-building': () => t('Agent building'),
   audio: () => t('Audio'),
+  business: () => t('Business'),
   ci: () => t('Continuous integration'),
+  cloud: () => t('Cloud'),
   'code-review': () => t('Code review'),
   data: () => t('Data'),
   deploy: () => t('Deployment'),
   design: () => t('Design'),
   development: () => t('Development'),
   documents: () => t('Documents'),
+  finance: () => t('Finance'),
   git: () => t('Git'),
+  legal: () => t('Legal'),
+  marketing: () => t('Marketing'),
   mcp: () => t('MCP servers'),
+  mobile: () => t('Mobile apps'),
   'open-source': () => t('Open source'),
   productivity: () => t('Productivity'),
   refactoring: () => t('Refactoring'),
   security: () => t('Security'),
   testing: () => t('Testing'),
+  web: () => t('Web browsing and search'),
 };
 
 export function usageLabel(tag: string): string {
