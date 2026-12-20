@@ -97,8 +97,8 @@
       }
     ],
     "appx": {
-      "identityName": "Agenteca.Agenteca",
-      "publisher": "CN=00000000-0000-0000-0000-000000000000",
+      "identityName": "Agenteca.agenteca",
+      "publisher": "CN=1A9AE193-6193-4B9B-811D-54EEC6E72F36",
       "publisherDisplayName": "Agenteca",
       "applicationId": "Agenteca",
       "displayName": "Agenteca",
