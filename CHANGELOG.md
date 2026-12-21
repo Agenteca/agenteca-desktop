@@ -2,8 +2,11 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-21
+
 ### Fixed
 
+- The included `ahub` is 0.5.1: choosing the tools of an installation no longer removes the files of the other tools for the packages already installed; those keep their tools, and the choice is written in `apm.yml`.
 - The snap declares no interface (plugs): the Snap Store refuses them in a snap with classic confinement.
 
 ## [0.4.0] - 2026-12-20
