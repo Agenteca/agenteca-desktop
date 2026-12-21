@@ -1,0 +1,114 @@
+# Tries a published Windows installer on a real Windows machine (a GitHub-hosted runner):
+# silent install, the app showing the catalog and an install plan, the included ahub installing
+# and removing a package, then a silent uninstall. Started by hand; changes nothing in the repository.
+name: Windows smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to try (empty = the latest)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      DO_NOT_TRACK: '1'
+    steps:
+      - name: Download the installer
+        shell: pwsh
+        run: |
+          $env:OUT = "$env:RUNNER_TEMP\smoke"
+          "OUT=$env:OUT" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force $env:OUT | Out-Null
+          $tagArgs = @(); if ($env:TAG) { $tagArgs = @($env:TAG) }
+          gh release download @tagArgs --repo $env:GITHUB_REPOSITORY --pattern Agenteca-Setup.exe --dir dl
+          if ($LASTEXITCODE -ne 0) { throw 'download failed' }
+          Get-Item dl\Agenteca-Setup.exe | Format-List Name, Length
+          Get-AuthenticodeSignature dl\Agenteca-Setup.exe | Format-List Status, StatusMessage
+
+      - name: Install silently, for the current user
+        shell: pwsh
+        run: |
+          $p = Start-Process dl\Agenteca-Setup.exe -ArgumentList '/S', '/currentuser' -Wait -PassThru
+          "installer exit code: $($p.ExitCode)"
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 -Filter Agenteca.exe | Select-Object -First 1
+          if (-not $exe) { throw 'Agenteca.exe not found under LOCALAPPDATA\Programs' }
+          "AGENTECA_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+          "AGENTECA_DIR=$($exe.DirectoryName)" >> $env:GITHUB_ENV
+          $exe.VersionInfo | Format-List FileName, ProductVersion
+          Get-ChildItem "$($exe.DirectoryName)\resources" | Format-Table Name, Length
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter 'Agenteca*' | Format-Table Name
+
+      - name: Open the app on the catalog, then on an install plan
+        shell: pwsh
+        run: |
+          $env:AGENTECA_USER_DATA = "$env:RUNNER_TEMP\agenteca-data"
+          $env:AGENTECA_DEBUG = '1'
+          $env:AGENTECA_SCREENSHOT_WAIT = '15000'
+          function Shot([string]$name) {
+            $p = Start-Process $env:AGENTECA_EXE -ArgumentList "--screenshot=$env:OUT\$name.png" -PassThru `
+              -RedirectStandardOutput "$env:OUT\$name.log" -RedirectStandardError "$env:OUT\$name.err"
+            $null = $p.Handle  # keeps the exit code readable
+            if (-not $p.WaitForExit(180000)) { Stop-Process $p -Force; throw "${name}: the app did not quit" }
+            "--- $name (exit code $($p.ExitCode))"
+            Get-Content "$env:OUT\$name.log", "$env:OUT\$name.err" -ErrorAction SilentlyContinue | Select-Object -Last 40
+            if (-not (Test-Path "$env:OUT\$name.png")) { throw "${name}: no screenshot" }
+          }
+          Shot catalog
+          $env:AGENTECA_OPEN = 'pdf@agenteca'
+          $env:AGENTECA_ACTION = 'install'
+          $env:AGENTECA_TOOLS = 'claude,copilot'
+          Shot plan
+
+      - name: Install and remove a package with the ahub included in the app
+        shell: pwsh
+        run: |
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          $ahub = "$env:AGENTECA_DIR\resources\ahub\ahub.cjs"
+          $project = "$env:RUNNER_TEMP\project"
+          New-Item -ItemType Directory -Force $project | Out-Null
+          function Ahub([string[]]$arguments) {
+            $p = Start-Process $env:AGENTECA_EXE -ArgumentList (@("`"$ahub`"") + $arguments) -WorkingDirectory $project `
+              -NoNewWindow -PassThru -RedirectStandardOutput "$env:OUT\ahub.out" -RedirectStandardError "$env:OUT\ahub.err"
+            $null = $p.Handle  # keeps the exit code readable
+            if (-not $p.WaitForExit(300000)) { Stop-Process $p -Force; throw "ahub ${arguments}: timeout" }
+            "--- ahub $arguments (exit code $($p.ExitCode))"
+            Get-Content "$env:OUT\ahub.out", "$env:OUT\ahub.err" -ErrorAction SilentlyContinue
+            Add-Content "$env:OUT\ahub.log" "--- ahub $arguments (exit code $($p.ExitCode))"
+            Get-Content "$env:OUT\ahub.out", "$env:OUT\ahub.err" -ErrorAction SilentlyContinue | Add-Content "$env:OUT\ahub.log"
+            if ($p.ExitCode -ne 0) { throw "ahub $arguments failed" }
+          }
+          Ahub '--version'
+          Ahub 'add', 'pdf@agenteca', '--tool', 'claude', '--yes'
+          Get-ChildItem $project -Recurse -File | Select-Object -First 30 | ForEach-Object { $_.FullName.Substring($project.Length) }
+          if (-not (Test-Path "$project\.claude")) { throw 'nothing was written in .claude' }
+          Ahub 'list'
+          Ahub 'remove', 'pdf', '--yes'
+          $left = Get-ChildItem "$project\.claude" -Recurse -File -ErrorAction SilentlyContinue
+          "files left in .claude: $(@($left).Count)"
+
+      - name: Uninstall silently
+        shell: pwsh
+        run: |
+          $u = Get-ChildItem $env:AGENTECA_DIR -Filter 'Uninstall*.exe' | Select-Object -First 1
+          if (-not $u) { throw 'no uninstaller' }
+          Start-Process $u.FullName -ArgumentList '/S', '/currentuser' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path $env:AGENTECA_EXE); $i++) { Start-Sleep 2 }
+          if (Test-Path $env:AGENTECA_EXE) { throw 'Agenteca.exe is still there after uninstalling' }
+          'uninstalled'
+
+      - name: Keep the screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke
+          path: ${{ runner.temp }}/smoke
