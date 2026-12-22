@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added
+
+- Several extensions at once: a link of the catalog site with several extensions (a selection somebody shared) opens them in the app, ticked; you untick what you do not want, then approve one plan. **Share my extensions**, in My extensions, makes such a link of what is installed; it names what it leaves out (what is not in the catalog).
+- **What an update changes**, in plain words, extension by extension, before you approve it: a new script, a new automation, a new online service or another command come first, with the exact command or address, then what your assistant reads. A link shows the exact difference on GitHub or GitLab, and the app says so when nothing changes in the extension itself.
+- **Copy to another tool**: the skills one tool has, written by you or installed, copied to other tools after the same plan. The originals stay where they are, and the app says which tools already have them.
+- The page of an extension shows examples of requests to try, what it adds to your assistant, and whether it is safe, in everyday words. The source, the exact commands, the check line by line and every file are under Technical information.
+
+### Changed
+
+- "Package" is now "extension" everywhere, like on the catalog site, and "hook" is "automation".
+- The plan starts with a few plain sentences; the list of every file is one click below. What an installed extension already runs is no longer listed again as if it were new.
+- Extensions already installed show the description of the catalog, in your language.
+
+### Fixed
+
+- An extension with scripts is no longer said to start no program: the app says that nothing runs during the installation, and that its scripts run only if your assistant starts them.
+- An installation for more than five tools at once was ignored.
+
 ## [0.4.2] - 2026-12-22
 
 ### Added

@@ -1,10 +1,21 @@
-import type { ChangeData, InfoData, InstalledPackageData, SearchResultData } from '@agenteca/cli/client';
+import type {
+  ChangeData,
+  InfoData,
+  InstalledPackageData,
+  PlannedPackage,
+  SearchResultData,
+  SkillsData,
+} from '@agenteca/cli/client';
 import { describe, expect, it } from 'vitest';
 import {
   catalogCards,
+  catalogIdentity,
+  copyView,
   installedCards,
   packageView,
   planView,
+  selectionView,
+  shareView,
   updateCards,
   usageLabel,
   usages,
@@ -45,11 +56,15 @@ const installed = [
 
 describe('cards of the sidebar', () => {
   it('shows direct packages only, with a reference ahub understands', () => {
+    const catalog = [
+      { name: 'demo', registry: 'agenteca', source: 'Acme/demo#v1.0.0', description: 'A demo' },
+    ];
+    expect(installedCards(installed, catalog as SearchResultData[])[0]!.description).toBe('A demo');
     expect(installedCards(installed)).toEqual([
       {
         ref: 'github.com/acme/demo',
         name: 'demo',
-        description: '3 managed file(s)',
+        description: '3 files',
         meta: 'v1.0.0',
         tools: ['claude'],
         action: 'remove',
@@ -57,7 +72,7 @@ describe('cards of the sidebar', () => {
       {
         ref: './pkg',
         name: 'local',
-        description: '0 managed file(s)',
+        description: '0 files',
         meta: '',
         tools: ['cursor'],
         action: 'remove',
@@ -157,13 +172,19 @@ describe('package panel', () => {
     ],
   } as unknown as InfoData;
 
-  it('shows what the package installs and runs, and its scan', () => {
+  it('says in plain words what the extension brings and runs, and gives its check', () => {
     const view = packageView(info, 'demo@agenteca', false, 'https://agenteca.example/packages/1');
-    expect(view.contents.map((c) => c.label)).toEqual([
-      'Skills',
-      'Hooks (commands run automatically)',
-      'MCP servers',
+    expect(view.adds.map((a) => [a.title, a.names, a.runs])).toEqual([
+      ['1 skill', ['review'], false],
+      ['1 automation', ['notify'], true],
+      ['1 MCP server', ['tracker'], true],
     ]);
+    expect(view.safety.map((l) => [l.tone, l.text])).toEqual([
+      ['danger', 'The security check blocks this extension: installation is refused.'],
+      ['warning', 'It can start 2 programs on your computer.'],
+      ['ok', 'You stay in control.'],
+    ]);
+    expect(view.examples).toEqual([]);
     expect(view.runs).toEqual([
       { kind: 'hook', name: 'notify', detail: 'run by your tool at certain moments' },
       { kind: 'mcp', name: 'tracker', detail: 'npx -y @acme/tracker' },
@@ -181,11 +202,40 @@ describe('package panel', () => {
     expect(view.webUrl).toBe('https://agenteca.example/packages/1');
   });
 
+  it('never says that nothing runs when there are scripts or a service', () => {
+    const says = (contents: object, mcpServers: object[] = []) =>
+      packageView(
+        {
+          ...info,
+          contents: { ...info.contents, hooks: [], mcpServers: mcpServers.map(() => 'm'), ...contents },
+          mcpServers,
+          scan: { blocked: false, summary: { critical: 0, warning: 0, info: 0 }, findings: [] },
+        } as unknown as InfoData,
+        'demo@agenteca',
+        false,
+      )
+        .safety.slice(1, -1)
+        .map((l) => l.text);
+    expect(says({})).toEqual(['It only brings text: nothing runs on your computer.']);
+    expect(says({ scripts: ['scripts/a.py'] })).toEqual(['Nothing runs during the installation.']);
+    expect(says({}, [{ name: 'm', url: 'https://mcp.example/' }])).toEqual([
+      'Nothing runs on your computer.',
+      'It connects your assistant to 1 online service.',
+    ]);
+    expect(says({ scripts: ['a.sh'] }, [{ name: 'm', command: 'npx' }])).toEqual([
+      'It can start 1 program on your computer.',
+      'Nothing runs during the installation.',
+    ]);
+  });
+
   it('turns a plan into what is written, removed and run, with its conflicts', () => {
     const plan = {
       planHash: 'f'.repeat(64),
       targets: ['claude'],
-      packages: [{ change: 'added' }],
+      packages: [
+        { name: 'demo', change: 'added', direct: true, contents: { scripts: [] } },
+        { name: 'helper', change: 'added', direct: false, contents: { scripts: ['x.py'] } },
+      ],
       removedPackages: [],
       files: [
         { path: 'a', action: 'create' },
@@ -196,6 +246,15 @@ describe('package panel', () => {
       configFiles: [{ path: '.mcp.json', action: 'update', changes: ['+ tracker'] }],
       executables: [
         { kind: 'mcp', name: 'tracker', target: 'claude', detail: 'stdio', command: 'npx -y @acme/tracker' },
+        { kind: 'mcp', name: 'tracker', target: 'codex', detail: 'stdio', command: 'npx -y @acme/tracker' },
+        {
+          kind: 'mcp',
+          name: 'old',
+          target: 'claude',
+          detail: 'stdio',
+          command: 'old',
+          alreadyInstalled: true,
+        },
       ],
       scan: { blocked: false, summary: { critical: 0, warning: 0, info: 0 }, findings: [] },
       conflicts: [
@@ -203,22 +262,198 @@ describe('package panel', () => {
         { path: '.mcp.json', reason: 'merge' },
       ],
     } as unknown as ChangeData;
-    expect(planView('add', plan)).toMatchObject({
+    const view = planView('add', plan, { names: ['demo'] });
+    expect(view.summary.map((l) => l.detail ?? l.text)).toEqual([
+      'With what it needs to work: helper.',
+      'Writes 3 files in the folders of these tools.',
+      'It can start 1 program on your computer.',
+      'Its scripts run only if your assistant starts them, for a task you give it.',
+      'It looks for hidden text, downloads run as code and attempts to get around your instructions.',
+    ]);
+    expect(view.summary[0]!.text).toBe('Adds demo to Claude Code.');
+    expect(view).toMatchObject({
       write: [
         { path: 'a', action: 'create' },
         { path: 'c', action: 'conflict' },
       ],
       remove: [],
       config: [{ path: '.mcp.json', changes: '+ tracker' }],
-      runs: [{ kind: 'mcp', name: 'tracker', detail: 'npx -y @acme/tracker (claude, stdio)' }],
+      runs: [
+        { kind: 'mcp', name: 'tracker', detail: 'npx -y @acme/tracker', tools: 'Claude Code and Codex' },
+      ],
       conflicts: ['c'],
       empty: false,
     });
   });
 
+  it('says what an update changes, what runs or connects first', () => {
+    const update = (changes: PlannedPackage['changes'], extra: object = {}) =>
+      planView(
+        'update',
+        {
+          planHash: 'a'.repeat(64),
+          targets: ['claude'],
+          packages: [
+            {
+              identity: 'github.com/acme/demo',
+              name: 'demo',
+              resolvedTag: 'v1.1.0',
+              change: 'updated',
+              changes,
+              ...extra,
+            },
+            { identity: 'github.com/acme/same', name: 'same', change: 'unchanged' },
+          ],
+          removedPackages: [],
+          files: [],
+          removals: [],
+          configFiles: [],
+          executables: [],
+          scan: { blocked: false, summary: { critical: 0, warning: 0, info: 0 }, findings: [] },
+          conflicts: [],
+        } as unknown as ChangeData,
+        { installed },
+      ).changes;
+    const files = { added: [], changed: ['SKILL.md'], removed: [] };
+    const [demo, ...others] = update({
+      items: [
+        { kind: 'script', name: 'run.py', change: 'added' },
+        { kind: 'hook', name: 'notify', change: 'added', detail: 'notify.sh' },
+        { kind: 'mcp', name: 'cloud', change: 'added', detail: 'https://mcp.acme.dev', online: true },
+        { kind: 'mcp', name: 'local', change: 'changed', detail: 'npx b', previousDetail: 'npx a' },
+        { kind: 'skill', name: 'review', change: 'changed' },
+        { kind: 'command', name: 'old', change: 'removed' },
+      ],
+      files,
+      compareUrl: 'https://github.com/acme/demo/compare/a...b',
+    });
+    expect(others).toEqual([]);
+    expect(demo).toEqual({
+      name: 'demo',
+      versions: 'v1.0.0 → v1.1.0',
+      url: 'https://github.com/acme/demo/compare/a...b',
+      lines: [
+        { tone: 'warning', text: 'Adds 1 script your assistant can run.', detail: 'run.py', code: true },
+        {
+          tone: 'warning',
+          text: 'Adds an automation, a command that runs by itself: notify.',
+          detail: 'notify.sh',
+          code: true,
+        },
+        {
+          tone: 'warning',
+          text: 'Connects to a new online service: cloud.',
+          detail: 'https://mcp.acme.dev',
+          code: true,
+        },
+        { tone: 'warning', text: 'local now runs another command.', detail: 'npx a → npx b', code: true },
+        { tone: 'info', text: 'Changes what your assistant reads: review.' },
+        { tone: 'info', text: 'Removes: old.' },
+      ],
+    });
+    expect(
+      update({ items: [{ kind: 'skill', name: 'review', change: 'changed' }], files })[0]!.lines.at(-1),
+    ).toEqual({ tone: 'ok', text: 'No new script, no new program and no new online service.' });
+    expect(
+      update({ items: [], files: { added: [], changed: [], removed: [] } })[0]!.lines.map((l) => l.text),
+    ).toEqual(['Nothing changes in this extension.']);
+    expect(update({ items: [], files })[0]!.lines[0]!.detail).toBe('SKILL.md');
+    expect(update(undefined)[0]!.lines[0]!.text).toMatch(/could not be read again/);
+  });
+
   it('gives the webview every text it shows', () => {
     const strings = webviewStrings();
     expect(Object.values(strings).every((v) => v.trim().length > 0)).toBe(true);
+  });
+});
+
+describe('several extensions at once', () => {
+  const page = 'https://agenteca.org/packages/';
+  const catalog = [
+    {
+      name: 'demo',
+      registry: 'agenteca',
+      source: 'acme/demo#v1.0.0',
+      description: 'A demo',
+      webUrl: `${page}5`,
+    },
+    {
+      name: 'pdf',
+      registry: 'agenteca',
+      source: 'a/skills/pdf',
+      description: 'PDF files',
+      webUrl: `${page}7`,
+    },
+    { name: 'team', registry: 'team', source: 'acme/team', webUrl: 'https://team.example/packages/1' },
+  ] as unknown as SearchResultData[];
+
+  it('finds the identity of a catalog entry once installed', () => {
+    expect(catalogIdentity('Acme/demo/skills/pdf#v1')).toBe('github.com/acme/demo/skills/pdf');
+    expect(catalogIdentity('gitlab.com/acme/demo')).toBe('gitlab.com/acme/demo');
+  });
+
+  it('ticks the extensions of a link, except those installed or unknown', () => {
+    const view = selectionView(['demo@agenteca', 'pdf@agenteca', 'gone@agenteca'], catalog, installed);
+    expect(view.items).toEqual([
+      {
+        ref: 'demo@agenteca',
+        name: 'demo',
+        description: 'A demo',
+        checked: false,
+        note: 'Already installed',
+      },
+      { ref: 'pdf@agenteca', name: 'pdf', description: 'PDF files', checked: true },
+      { ref: 'gone@agenteca', name: 'gone', description: '', checked: false, note: 'Not in your catalogs' },
+    ]);
+    const unticked = selectionView(['pdf@agenteca'], catalog, [], new Map([['pdf@agenteca', false]]));
+    expect(unticked.items[0]!.checked).toBe(false);
+  });
+
+  it('makes a link of the installed extensions the catalog lists, and names the others', () => {
+    const mine = [
+      ...installed,
+      { ...installed[0]!, identity: 'github.com/a/skills/pdf', name: 'pdf' },
+      { ...installed[0]!, identity: 'github.com/acme/team', name: 'team' },
+    ];
+    const view = shareView(mine, catalog, new Set());
+    expect(view.url).toBe('https://agenteca.org/selection?p=5-7');
+    expect(view.items.map((i) => i.name)).toEqual(['demo', 'pdf']);
+    // A folder of this computer, and an extension of another catalog: the link cannot hold them.
+    expect(view.left).toEqual(['local', 'team']);
+    expect(shareView(mine, catalog, new Set(['github.com/acme/demo'])).url).toBe(
+      'https://agenteca.org/selection?p=7',
+    );
+    expect(shareView([], catalog, new Set())).toEqual({ mode: 'share', items: [] });
+  });
+
+  it('offers to copy the skills a tool has to those that miss them', () => {
+    const skills = {
+      scope: 'user',
+      detected: ['codex', 'claude', 'cursor'],
+      skills: [
+        {
+          name: 'notes',
+          description: 'My notes',
+          tools: ['claude', 'cursor'],
+          copies: [{ path: 'x', tools: [] }],
+        },
+        {
+          name: 'pdf',
+          tools: ['claude', 'codex', 'cursor'],
+          copies: [{ path: 'y', tools: [], package: 'github.com/a/skills/pdf' }],
+        },
+      ],
+    } as unknown as SkillsData;
+    const view = copyView(skills, { unticked: new Set() })!;
+    expect(view.sources).toEqual(['claude', 'codex', 'cursor']);
+    expect([view.from, view.to]).toEqual(['claude', ['codex']]);
+    expect(view.items).toEqual([
+      { name: 'notes', description: 'My notes', own: true, checked: true, present: false },
+      { name: 'pdf', description: '', own: false, checked: false, present: true },
+    ]);
+    const chosen = copyView(skills, { from: 'claude', to: ['gemini'], unticked: new Set(['notes']) })!;
+    expect(chosen.items.map((i) => i.checked)).toEqual([false, true]);
+    expect(copyView({ ...skills, skills: [] }, { unticked: new Set() })).toBeUndefined();
   });
 });
 

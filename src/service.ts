@@ -42,6 +42,16 @@ export class UserError extends Error {
 
 export type ChangeKind = 'add' | 'update' | 'remove';
 
+/** Skills to copy from one tool to others. */
+export interface CopySource {
+  from: Tool;
+  to: Tool[];
+  skills: string[];
+}
+
+/** Remarks of ahub that say why something the user asked for will not happen. */
+const NOTES = new Set(['PACKAGE_NOTHING_TO_INSTALL', 'SKILL_PATH_UNSUPPORTED', 'SKILL_ALREADY_THERE_NOTICE']);
+
 /** Gateway to the CLI: no installation logic here. */
 export class AhubService {
   constructor(private readonly config: () => ServiceConfig) {}
@@ -54,7 +64,7 @@ export class AhubService {
   private client(needsProject: boolean): AhubClient {
     const c = this.config();
     if (needsProject && c.scope === 'project' && !c.cwd)
-      throw new UserError(t('Choose a project folder to install packages in it.'), 'NO_PROJECT');
+      throw new UserError(t('Choose a project folder to install extensions in it.'), 'NO_PROJECT');
     return new AhubClient({
       bin: c.ahubPath || 'ahub',
       cwd: c.scope === 'project' && c.cwd ? c.cwd : os.homedir(),
@@ -107,15 +117,32 @@ export class AhubService {
     };
   }
 
+  private planned(env: Envelope<ChangeData>): ChangeData & { notes: string[] } {
+    const notes = env.warnings.filter((w) => NOTES.has(w.code)).map((w) => w.message);
+    return { ...this.data(env), notes };
+  }
+
   /** Computes the plan. Nothing is written. */
   async plan(
     kind: ChangeKind,
     packages: string[],
     tools?: Tool[],
     overwrite: string[] = [],
-  ): Promise<ChangeData> {
-    const env = await this.unwrap((c) => c.plan(kind, packages, this.options(tools, overwrite)));
-    return this.data(env);
+  ): Promise<ChangeData & { notes: string[] }> {
+    return this.planned(await this.unwrap((c) => c.plan(kind, packages, this.options(tools, overwrite))));
+  }
+
+  /** The skills of each tool: installed by Agenteca, or written by the user. */
+  async skills() {
+    return this.data(await this.unwrap((c) => c.skills({ global: this.global })));
+  }
+
+  async planCopy(source: CopySource, overwrite: string[] = []): Promise<ChangeData & { notes: string[] }> {
+    return this.planned(await this.unwrap((c) => c.planCopy(source, this.options([], overwrite))));
+  }
+
+  async applyCopy(source: CopySource, planHash: string, overwrite: string[] = []) {
+    return this.applied(await this.unwrap((c) => c.applyCopy(source, planHash, this.options([], overwrite))));
   }
 
   /**
@@ -129,14 +156,19 @@ export class AhubService {
     tools?: Tool[],
     overwrite: string[] = [],
   ): Promise<ChangeData & { notices: string[] }> {
-    const env = await this.unwrap((c) => c.apply(kind, packages, planHash, this.options(tools, overwrite)));
+    return this.applied(
+      await this.unwrap((c) => c.apply(kind, packages, planHash, this.options(tools, overwrite))),
+    );
+  }
+
+  private applied(env: Envelope<ChangeData>): ChangeData & { notices: string[] } {
     if (!env.ok)
       throw new UserError(
         env.error?.message ?? t('Unknown error'),
         env.error?.code ?? 'INTERNAL',
         env.data ?? undefined,
       );
-    const notices = env.warnings.filter((w) => w.code.endsWith('_NOTICE')).map((w) => w.message);
+    const notices = env.warnings.filter((w) => w.code === 'INSTALL_COUNT_NOTICE').map((w) => w.message);
     return { ...env.data!, notices };
   }
 

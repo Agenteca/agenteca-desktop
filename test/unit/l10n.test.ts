@@ -2,17 +2,25 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ahubLanguage, bundleLanguage, language, setTranslator, t, useLanguage } from '../../src/l10n';
+import {
+  ahubLanguage,
+  bundleLanguage,
+  language,
+  plural,
+  setTranslator,
+  t,
+  useLanguage,
+} from '../../src/l10n';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LANGUAGES = ['fr', 'es', 'zh-cn', 'hi'];
 const json = (file: string): Record<string, string> =>
   JSON.parse(readFileSync(path.join(root, file), 'utf8')) as Record<string, string>;
 
-/** Every text passed as a literal to t() in the sources. */
+/** Every text passed as a literal to t() or plural() in the sources. */
 function sourceMessages(): Set<string> {
   const found = new Set<string>();
-  const call = /\bt\(\s*('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")/g;
+  const call = /(?:\bt\(\s*|\bplural\([^'"`;]*?)('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")/g;
   for (const name of readdirSync(path.join(root, 'src'))) {
     if (name === 'l10n.ts') continue;
     for (const m of readFileSync(path.join(root, 'src', name), 'utf8').matchAll(call))
@@ -47,6 +55,8 @@ describe('translations of the app', () => {
     for (const [source, translation] of Object.entries(bundle)) {
       expect(translation.trim(), source).not.toBe('');
       expect(placeholders(translation), source).toEqual(placeholders(source));
+      // Singular and plural, or a single form for the languages that have one.
+      expect(translation.split('|').length, source).toBeLessThanOrEqual(source.split('|').length);
     }
   });
 
@@ -63,9 +73,11 @@ describe('translations of the app', () => {
   it('translates once a language is chosen, and fills in the placeholders', () => {
     expect(useLanguage('fr-FR')).toBe('fr');
     expect(language()).toBe('fr');
-    expect(t('Packages are installed in the folder {0}.', ['/tmp/x'])).toBe(
-      "Les paquets s'installent dans le dossier /tmp/x.",
+    expect(t('Extensions are installed in the folder {0}.', ['/tmp/x'])).toBe(
+      'Les extensions s’installent dans le dossier /tmp/x.',
     );
+    expect(plural(1, '{0} extension installed.|{0} extensions installed.')).toBe('1 extension installée.');
+    expect(plural(3, '{0} extension installed.|{0} extensions installed.')).toBe('3 extensions installées.');
     expect(t('A text with no translation {0}', ['ok'])).toBe('A text with no translation ok');
     useLanguage('en-US');
     expect(t('Close')).toBe('Close');

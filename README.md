@@ -1,6 +1,6 @@
 # Agenteca for Windows and Linux
 
-Browse the Agenteca catalog of AI agent packages (skills, agents, commands, hooks, MCP servers), read what a package contains, install it and keep it up to date — for Claude Code, Codex, GitHub Copilot, Cursor, OpenCode, Gemini CLI, Antigravity, Qwen Code, Kimi Code, Mistral Vibe and more — in a desktop app.
+Browse the Agenteca catalog of extensions for AI assistants (skills, agents, commands, automations, MCP servers), see what each one does, install it and keep it up to date — for Claude Code, Codex, GitHub Copilot, Cursor, OpenCode, Gemini CLI, Antigravity, Qwen Code, Kimi Code, Mistral Vibe and more — in a desktop app.
 
 > Version 0.4.2. Download it from [agenteca.org/download](https://agenteca.org/download), or from the [latest release](https://github.com/Agenteca/agenteca-desktop/releases/latest): `Agenteca-Setup.exe` (Windows), `agenteca_amd64.deb` (Ubuntu, Debian) or `Agenteca-x86_64.AppImage` (other distributions). The Windows installer is not signed yet: Windows SmartScreen warns before the first launch. The app is also being prepared for the Microsoft Store and the Snap Store. Once installed, the app tells you when a new version is out.
 
@@ -8,24 +8,26 @@ Browse the Agenteca catalog of AI agent packages (skills, agents, commands, hook
 
 Nothing else to install to browse the catalog: the app includes the `ahub` command line and runs it on the Node.js built into the app.
 
-**Git** must be installed to install packages, since they come from their repositories. The `.deb` package depends on it; with the AppImage or on Windows, the app tells you when Git is missing and links to <https://git-scm.com/downloads>.
+**Git** must be installed to install extensions, since they come from their repositories. The `.deb` package depends on it; with the AppImage or on Windows, the app tells you when Git is missing and links to <https://git-scm.com/downloads>.
 
 ## What it does
 
-- **Explore**: the official Agenteca catalog and the registries you added to `ahub`, with a search field, filters by tool and by use. Each package is a card with its tools, version and popularity.
-- **Installed** and **Updates**: what is installed where you chose, with newer versions one by one or all at once.
-- **The package page**: what it installs, what it can run on your computer (hooks, MCP servers with their exact command), every file, and the result of the security check, with a link to its page on <https://agenteca.org>.
-- **Where packages go**, at the top right: **for you, in every project** (the default: the tools' folders in your home folder), or **in a project folder** you choose. The app remembers the folders you chose.
+- **Explore**: the official Agenteca catalog and the registries you added to `ahub`, with a search field, filters by tool and by use. Each extension is a card with its tools, version and popularity.
+- **My extensions** and **Updates**: what is installed where you chose, with newer versions one by one or all at once. Before an update, the app says what it changes: a new script, a new online service, another command.
+- **The page of an extension**: examples of what to ask, what it adds to your assistant, whether it is safe, in everyday words; then, under Technical information, its source, the exact commands, the result of the security check and every file.
+- **Selections**: a link of the catalog site can open several extensions at once, to install with one plan. "Share my extensions" makes such a link of yours.
+- **Copy to another tool**: the skills you have in one tool, copied to others.
+- **Where extensions go**, at the top right: **for you, in every project** (the default: the tools' folders in your home folder), or **in a project folder** you choose. The app remembers the folders you chose.
 
 The app follows the language (English, French, Spanish, Chinese, Hindi) and the light or dark theme of the system.
 
 ## Nothing is written without your agreement
 
-Installing, updating or removing first shows the **plan**: every file written, changed or removed, the configuration entries changed, what can run, and the security check. Only that exact plan is applied, after you click **Apply this plan**; if the package changed in between, nothing is written. A package that the security check blocks cannot be installed from the app.
+Installing, updating or removing first shows the **plan**: every file written, changed or removed, the configuration entries changed, what can run, and the security check. Only that exact plan is applied, after you click **Install now** (or Update, Remove, Copy); if the extension changed in between, nothing is written. An extension that the security check blocks cannot be installed from the app.
 
 ## Privacy
 
-The app has no account and no telemetry. It sends your searches to the catalogs, downloads packages from their repositories, and, after an installation from the Agenteca catalog, an anonymous install count that you can turn off. At start, it asks GitHub whether a newer version of the app exists. Details: [PRIVACY.md](PRIVACY.md).
+The app has no account and no telemetry. It sends your searches to the catalogs, downloads extensions from their repositories, and, after an installation from the Agenteca catalog, an anonymous install count that you can turn off. At start, it asks GitHub whether a newer version of the app exists. Details: [PRIVACY.md](PRIVACY.md).
 
 ## Code signing policy
 
@@ -48,7 +50,7 @@ npm run package:linux    # release/: AppImage and .deb
 npm run package:windows  # release/: installer (on Windows)
 ```
 
-`npm run screenshot` opens the app, waits for the catalog and saves `screenshot.png`. `AGENTECA_USER_DATA` points the settings to another folder, `AGENTECA_OPEN=<package>` opens a package first, `AGENTECA_ACTION=install` computes its plan (nothing is written), `AGENTECA_THEME=dark` forces the theme. With no screen, add `--ozone-platform=headless --ozone-override-screen-size=1400,900 --disable-gpu`.
+`npm run screenshot` opens the app, waits for the catalog and saves `screenshot.png`. `AGENTECA_USER_DATA` points the settings to another folder, `AGENTECA_OPEN` opens something first (the reference of an extension, a link `agenteca://open?package=…`, `share`, `copy` or `updates`), `AGENTECA_ACTION=install` computes its plan (nothing is written), `AGENTECA_THEME=dark` forces the theme. With no screen, add `--ozone-platform=headless --ozone-override-screen-size=1400,900 --disable-gpu`.
 
 The window is a page with no access to Node.js, served by the app itself under a strict content policy; it exchanges only plain messages with the main process, which checks them. The look and part of the code come from the [VS Code extension](https://github.com/Agenteca/agenteca-vscode).
 

@@ -68,6 +68,28 @@ describe('service (vraie CLI ahub)', () => {
     ).toContain('Bonjour.');
   });
 
+  it('says what an update changes, and copies a skill to another tool', async () => {
+    const { cwd, service } = await project();
+    const file = path.join(cwd, '.claude', 'skills', 'notes', 'SKILL.md');
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, '---\nname: notes\ndescription: Mes notes.\n---\nNotes.\n');
+    expect((await service.skills()).skills.map((s) => [s.name, s.tools.includes('claude')])).toEqual([
+      ['notes', true],
+    ]);
+    const source = { from: 'claude' as const, to: ['codex' as const, 'cursor' as const], skills: ['notes'] };
+    const plan = await service.planCopy(source);
+    expect(plan.files.map((f) => f.path)).toEqual(['.agents/skills/notes/SKILL.md']);
+    // Cursor reads the folder of Claude Code: ahub says so.
+    expect(plan.notes.join()).toContain('Cursor');
+    await service.applyCopy(source, plan.planHash);
+    expect(existsSync(path.join(cwd, '.agents/skills/notes/SKILL.md'))).toBe(true);
+    // The user's own skill gains a script: the next update copies it.
+    await writeFile(path.join(path.dirname(file), 'run.sh'), 'echo ok\n');
+    const update = await service.plan('update', ['./.claude/skills/notes']);
+    expect(update.packages[0]!.change).toBe('updated');
+    expect(update.files.map((f) => f.path)).toContain('.agents/skills/notes/run.sh');
+  });
+
   it('turns errors into messages for the user', async () => {
     const { service } = await project();
     // With no target tool detected or chosen: the window then offers to choose.

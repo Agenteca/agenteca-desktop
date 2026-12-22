@@ -4,9 +4,12 @@ import type {
   InstalledPackageData,
   OutdatedPackageData,
   SearchResultData,
+  SkillsData,
 } from '@agenteca/cli/client';
-import type { Card, PackageView, PlanView, ToolId, Usage } from './protocol';
-import { t } from './l10n';
+import { plural, t } from './l10n';
+import { changesView, type Content, joinNames, planSummary, safetyLines, whatItAdds } from './plain';
+import type { Card, CopyView, PackageView, PlanView, Run, SelectionView, ToolId, Usage } from './protocol';
+import { asTools, toolLabel, TOOLS } from './tools';
 
 /** Pure logic of the window, with no dependency on Electron: testable as is. */
 
@@ -21,41 +24,144 @@ export function hasChanges(plan: ChangeData): boolean {
   );
 }
 
-const TOOL_IDS: ToolId[] = [
-  'claude',
-  'codex',
-  'copilot',
-  'cursor',
-  'opencode',
-  'antigravity',
-  'codebuddy',
-  'deepseek',
-  'gemini',
-  'junie',
-  'kimi',
-  'mistral',
-  'qoder',
-  'qwen',
-  'trae',
-  'zcode',
-];
-const asTools = (list: string[] | undefined): ToolId[] =>
-  (list ?? []).filter((x): x is ToolId => (TOOL_IDS as string[]).includes(x));
+const order = (id: ToolId): number => TOOLS.findIndex((x) => x.id === id);
 
-const installedRef = (p: InstalledPackageData) =>
+/** Reference of an installed extension, as ahub takes it back. */
+export const installedRef = (p: InstalledPackageData): string =>
   p.source === 'local' ? p.identity.replace(/^local:/, '') : p.identity;
 
-export function installedCards(packages: InstalledPackageData[]): Card[] {
+export const versionLabel = (p: { resolvedTag?: string; version?: string; commit?: string }): string =>
+  p.resolvedTag ?? p.version ?? (p.commit ? p.commit.slice(0, 7) : '');
+
+/** Identity ahub gives to an extension once installed, from its source in a catalog. */
+export function catalogIdentity(source: string): string {
+  const bare = source.replace(/#.*$/, '');
+  return (/^[^/]*\.[^/]*\//.test(bare) ? bare : `github.com/${bare}`).toLowerCase();
+}
+
+/** The catalog entry of each installed extension, by identity. */
+const byIdentity = (catalog: SearchResultData[]): Map<string, SearchResultData> =>
+  new Map(catalog.map((r) => [catalogIdentity(r.source), r]));
+
+/** Installed extensions, with the description of the catalog when it lists them. */
+export function installedCards(packages: InstalledPackageData[], catalog: SearchResultData[] = []): Card[] {
+  const known = byIdentity(catalog);
   return packages
     .filter((p) => p.direct)
     .map((p) => ({
       ref: installedRef(p),
       name: p.name,
-      description: t('{0} managed file(s)', [p.files.length + p.mergedFiles.length]),
-      meta: p.resolvedTag ?? p.version ?? (p.commit ? p.commit.slice(0, 7) : ''),
+      description:
+        known.get(p.identity.toLowerCase())?.description ??
+        plural(p.files.length + p.mergedFiles.length, '{0} file|{0} files'),
+      meta: versionLabel(p),
       tools: asTools(p.targets),
       action: 'remove' as const,
     }));
+}
+
+/** Address of a selection on the catalog site takes at most this many extensions. */
+const SHARE_MAX = 30;
+
+/**
+ * The installed extensions as a selection to share: those the official catalog lists have a number
+ * there, which is all its link holds. `unticked` are the references the user left out.
+ */
+export function shareView(
+  packages: InstalledPackageData[],
+  catalog: SearchResultData[],
+  unticked: ReadonlySet<string>,
+): SelectionView {
+  const known = byIdentity(catalog);
+  const items: SelectionView['items'] = [];
+  const left: string[] = [];
+  const ids: string[] = [];
+  let site = '';
+  for (const p of packages.filter((x) => x.direct)) {
+    const entry = known.get(p.identity.toLowerCase());
+    const page = /^(https:\/\/[^/]+)\/packages\/(\d+)$/.exec(entry?.webUrl ?? '');
+    if (!entry || !page || (site && page[1] !== site)) {
+      left.push(p.name);
+      continue;
+    }
+    site = page[1]!;
+    const ref = installedRef(p);
+    const checked = !unticked.has(ref) && ids.length < SHARE_MAX;
+    if (checked) ids.push(page[2]!);
+    items.push({ ref, name: p.name, description: entry.description ?? '', checked });
+  }
+  return {
+    mode: 'share',
+    items,
+    ...(ids.length > 0 ? { url: `${site}/selection?p=${ids.join('-')}` } : {}),
+    ...(left.length > 0 ? { left } : {}),
+  };
+}
+
+/** The extensions of a link: all ticked, except those already installed or unknown to the catalog. */
+export function selectionView(
+  refs: string[],
+  catalog: SearchResultData[],
+  installed: InstalledPackageData[],
+  /** Choices already made by the user, by reference. */
+  ticked: ReadonlyMap<string, boolean> = new Map(),
+): SelectionView {
+  const cards = new Map(catalogCards(catalog, installed).map((c) => [c.ref, c]));
+  return {
+    mode: 'install',
+    items: refs.map((ref) => {
+      const card = cards.get(ref);
+      if (!card)
+        return {
+          ref,
+          name: ref.replace(/@[^@]*$/, ''),
+          description: '',
+          checked: false,
+          note: t('Not in your catalogs'),
+        };
+      const there = card.action === 'installed';
+      return {
+        ref,
+        name: card.name,
+        description: card.description,
+        checked: !there && (ticked.get(ref) ?? true),
+        ...(there ? { note: t('Already installed') } : {}),
+      };
+    }),
+  };
+}
+
+/** The skills of a tool, and which of them the other tools miss. */
+export function copyView(
+  data: SkillsData,
+  choice: { from?: ToolId; to?: ToolId[]; unticked: ReadonlySet<string> },
+): CopyView | undefined {
+  const having = new Set(data.skills.flatMap((s) => asTools(s.tools)));
+  const detected = asTools(data.detected);
+  const rank = (x: ToolId) => (detected.includes(x) ? 0 : 1);
+  const sources = [...having].sort((a, b) => rank(a) - rank(b) || order(a) - order(b));
+  const from = choice.from && sources.includes(choice.from) ? choice.from : sources[0];
+  if (!from) return undefined;
+  const skills = data.skills.filter((s) => s.tools.includes(from));
+  // At first, the other tools of this computer that miss something.
+  const to = (choice.to ?? detected.filter((x) => skills.some((s) => !s.tools.includes(x)))).filter(
+    (x) => x !== from,
+  );
+  return {
+    sources,
+    from,
+    to,
+    items: skills.map((s) => {
+      const present = to.length > 0 && to.every((x) => s.tools.includes(x));
+      return {
+        name: s.name,
+        description: s.description ?? '',
+        own: !s.copies.some((c) => c.package),
+        checked: !present && !choice.unticked.has(s.name),
+        present,
+      };
+    }),
+  };
 }
 
 export function updateCards(packages: OutdatedPackageData[]): Card[] {
@@ -99,16 +205,21 @@ const scanView = (scan: InfoData['scan']): PackageView['scan'] => ({
   })),
 });
 
+const mcpRuns = (info: InfoData): Run[] =>
+  info.mcpServers.map((m) => ({
+    kind: 'mcp' as const,
+    name: m.name,
+    detail: m.command ? [m.command, ...(m.args ?? [])].join(' ') : (m.url ?? ''),
+  }));
+
 export function packageView(info: InfoData, ref: string, installed: boolean, webUrl?: string): PackageView {
-  const c = info.contents;
-  const contents = [
-    { label: t('Skills'), items: c.skills },
-    { label: t('Agents'), items: c.agents },
-    { label: t('Commands'), items: c.commands },
-    { label: t('Instructions'), items: c.instructions },
-    { label: t('Hooks (commands run automatically)'), items: c.hooks },
-    { label: t('MCP servers'), items: c.mcpServers },
-  ].filter((s) => s.items.length > 0);
+  const services = info.mcpServers.filter((m) => !m.command && m.url).length;
+  const content: Content = {
+    ...info.contents,
+    scripts: info.contents.scripts ?? [],
+    programs: info.contents.hooks.length + info.mcpServers.length - services,
+    services,
+  };
   return {
     ref,
     name: info.name,
@@ -119,18 +230,16 @@ export function packageView(info: InfoData, ref: string, installed: boolean, web
     ...(info.commit ? { commit: info.commit } : {}),
     ...((webUrl ?? info.webUrl) ? { webUrl: (webUrl ?? info.webUrl)! } : {}),
     installed,
-    contents,
+    examples: info.examples ?? [],
+    adds: whatItAdds(content),
+    safety: safetyLines(content, info.scan),
     runs: [
-      ...c.hooks.map((h) => ({
+      ...info.contents.hooks.map((h) => ({
         kind: 'hook' as const,
         name: h,
         detail: t('run by your tool at certain moments'),
       })),
-      ...info.mcpServers.map((m) => ({
-        kind: 'mcp' as const,
-        name: m.name,
-        detail: m.command ? [m.command, ...(m.args ?? [])].join(' ') : (m.url ?? ''),
-      })),
+      ...mcpRuns(info),
     ],
     scan: scanView(info.scan),
     files: info.files.map((f) => ({
@@ -141,10 +250,38 @@ export function packageView(info: InfoData, ref: string, installed: boolean, web
   };
 }
 
-export function planView(kind: PlanView['kind'], plan: ChangeData): PlanView {
+/** What a plan starts or connects to that was not already there, once per command. */
+function newRuns(plan: ChangeData): Run[] {
+  const runs = new Map<string, { run: Run; tools: string[] }>();
+  for (const e of plan.executables) {
+    if (e.alreadyInstalled) continue;
+    const key = [e.kind, e.name, e.command].join('\u0000');
+    const known = runs.get(key) ?? {
+      run: {
+        kind: e.kind === 'hook' ? ('hook' as const) : ('mcp' as const),
+        name: e.name,
+        detail: e.command,
+      },
+      tools: [],
+    };
+    if (!known.tools.includes(toolLabel(e.target))) known.tools.push(toolLabel(e.target));
+    runs.set(key, known);
+  }
+  return [...runs.values()].map(({ run, tools }) => ({ ...run, tools: joinNames(tools) }));
+}
+
+export function planView(
+  kind: PlanView['kind'],
+  plan: ChangeData & { notes?: string[] },
+  /** What is installed now, and the names of what the user asked for. */
+  { installed = [], names = [] }: { installed?: InstalledPackageData[]; names?: string[] } = {},
+): PlanView {
+  const runs = newRuns(plan);
   return {
     kind,
     planHash: plan.planHash,
+    summary: planSummary(kind, plan, runs, names),
+    changes: kind === 'update' ? changesView(plan, installed) : [],
     targets: plan.targets,
     write: plan.files
       .filter((f) => f.action !== 'unchanged')
@@ -155,11 +292,7 @@ export function planView(kind: PlanView['kind'], plan: ChangeData): PlanView {
     config: plan.configFiles
       .filter((c) => c.action !== 'unchanged')
       .map((c) => ({ path: c.path, changes: c.changes.join(', ') })),
-    runs: plan.executables.map((e) => ({
-      kind: e.kind === 'hook' ? ('hook' as const) : ('mcp' as const),
-      name: e.name,
-      detail: `${e.command} (${e.target}, ${e.detail})`,
-    })),
+    runs,
     scan: scanView(plan.scan),
     conflicts: plan.conflicts.filter((c) => c.reason !== 'merge').map((c) => c.path),
     empty: !hasChanges(plan),
@@ -218,14 +351,16 @@ export function webviewStrings() {
     scopeUser: t('Me, in every project'),
     recentProjects: t('Projects'),
     chooseProject: t('Choose a project folder…'),
-    welcomeTitle: t('Choose a package'),
+    welcomeTitle: t('Choose an extension'),
     welcomeText: t(
-      'Pick a package in the list to read what it contains. Nothing is installed without your agreement: you first see the plan of every file written.',
+      'Pick an extension in the list to see what it does. Nothing is installed without your agreement: you first see everything that will change.',
     ),
-    welcomeUser: t('Packages are installed for you, in every project, for the tools found on this computer.'),
-    welcomeProject: t('Packages are installed in the folder {0}.'),
+    welcomeUser: t(
+      'Extensions are installed for you, in every project, for the tools found on this computer.',
+    ),
+    welcomeProject: t('Extensions are installed in the folder {0}.'),
     gitMissing: t(
-      'Installing packages needs Git, which was not found on this computer. Searching and reading work without it.',
+      'Installing extensions needs Git, which was not found on this computer. Searching and reading work without it.',
     ),
     getGit: t('Get Git'),
     nothingInstalledUser: t('Nothing installed for you yet.'),
@@ -233,16 +368,15 @@ export function webviewStrings() {
     search: t('Search the catalog'),
     usagesTitle: t('Explore by use'),
     explore: t('Explore'),
-    installedTab: t('Installed'),
+    installedTab: t('My extensions'),
     updatesTab: t('Updates'),
     install: t('Install'),
     installed: t('Installed'),
     update: t('Update'),
     remove: t('Remove'),
     updateAll: t('Update all'),
-    refresh: t('Refresh'),
     loading: t('Loading…'),
-    noResult: t('Agenteca: no package found.'),
+    noResult: t('No extension found.'),
     nothingInstalled: t('Nothing installed in this project yet.'),
     upToDate: t('Everything is up to date.'),
     seeOnAgenteca: t('See on Agenteca'),
@@ -250,29 +384,62 @@ export function webviewStrings() {
     ghStars: t('{0} stars on GitHub'),
     installCount: t('{0} installs'),
     overview: t('Overview'),
-    contents: t('Contents'),
     security: t('Security check'),
+    technical: t('Technical information'),
+    files: t('Files'),
+    version: t('Version {0}'),
     chooseFile: t('Choose a file to read it.'),
     notShown: t('not shown'),
-    whatItInstalls: t('What this package installs'),
     whatRuns: t('What can run on this machine'),
-    nothingRuns: t('No hook and no MCP server: this package starts no program.'),
     nothingToReport: t('Nothing to report.'),
-    critical: t('critical'),
-    warnings: t('warning(s)'),
-    blocked: t('The security check blocks this package: installation is refused.'),
+    blocked: t('The security check blocks this extension: installation is refused.'),
     source: t('Source'),
     license: t('License'),
     revision: t('Revision'),
-    planTitle: t('Plan'),
+    asks: t('What you can ask it'),
+    asksHint: t('Once it is installed, ask your assistant in your own words, for example:'),
+    copy: t('Copy'),
+    copied: t('Copied'),
+    adds: t('What it adds to your assistant'),
+    addsNothing: t('Nothing your assistant can use was found in it.'),
+    safe: t('Is it safe?'),
+    seeDetail: t('See the check, the exact commands and every file'),
+    beforeInstall: t('Before installing'),
+    installNow: t('Install now'),
+    beforeUpdate: t('What this update changes'),
+    updateNow: t('Update now'),
+    beforeRemove: t('Before removing'),
+    removeNow: t('Remove now'),
+    beforeCopy: t('Before copying'),
+    copyNow: t('Copy now'),
+    seeDifference: t('See the exact difference'),
+    everyFile: t('See every file'),
+    share: t('Share my extensions'),
+    shareText: t(
+      'Tick what you want to share: the link lists these extensions, and installs them in one go wherever it is opened.',
+    ),
+    shareNothing: t('None of your extensions is in the catalog: there is nothing to put in a link.'),
+    shareLeft: t('Not in the catalog, so not in the link: {0}.'),
+    shareLink: t('Link of the selection'),
+    copyLink: t('Copy the link'),
+    seePage: t('See the page'),
+    selectionText: t(
+      'This list comes from the link you opened, not from Agenteca. Untick what you do not want: you then see everything that will change before anything is written.',
+    ),
+    copySkills: t('Copy to another tool'),
+    copyText: t(
+      'Use in one tool the skills you already have in another, whether you wrote them or installed them. The originals stay where they are.',
+    ),
+    copyFrom: t('From'),
+    copyTo: t('To'),
+    copyWhich: t('Skills to copy'),
+    alreadyThere: t('Already there'),
     planFor: t('Tools:'),
-    planToolsHint: t('click a tool to add or remove it; the plan is computed again.'),
+    planToolsHint: t('click one to add or remove it.'),
     planWrite: t('Files written or changed'),
     planRemove: t('Files removed'),
     planConfig: t('Configuration files changed (only these entries)'),
     planRuns: t('What can run'),
-    noScript: t('No script runs during the installation.'),
-    apply: t('Apply this plan'),
     cancel: t('Cancel'),
     conflicts: t('These files were edited by hand and would be overwritten or deleted:'),
     overwrite: t('Overwrite these files'),
@@ -283,10 +450,9 @@ export function webviewStrings() {
     noTool: t('No tool detected in this project'),
     noToolUser: t('No tool detected on this computer'),
     continue: t('Continue'),
-    nothingToDo: t('Agenteca: everything is up to date, nothing to do.'),
-    hook: t('Hook'),
+    nothingToDo: t('Everything is already there: nothing to do.'),
+    automation: t('Automation'),
     mcp: t('MCP server'),
     tools: t('Tools'),
-    allTools: t('All tools'),
   };
 }

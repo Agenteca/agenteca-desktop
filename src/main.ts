@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -16,7 +17,7 @@ import {
 } from 'electron';
 import { AppImageUpdater, NsisUpdater } from 'electron-updater';
 import { Controller } from './controller';
-import { LINK_SCHEME, packageFromArgs } from './deeplink';
+import { LINK_SCHEME, packagesFromArgs, packagesFromLink } from './deeplink';
 import { ahubLanguage, t, useLanguage } from './l10n';
 import { isMessage } from './messages';
 import type { Boot, ToolId, ToWebview } from './protocol';
@@ -35,7 +36,7 @@ const SCHEME = 'app';
 const HOST = 'agenteca';
 const RENDERER = path.join(__dirname, 'renderer');
 
-// Development and tests: a separate folder for the settings, a screenshot, a package to open.
+// Development and tests: a separate folder for the settings, a screenshot, what to open.
 const userData = process.env.AGENTECA_USER_DATA;
 if (userData) app.setPath('userData', userData);
 const screenshot = process.argv
@@ -52,7 +53,9 @@ let win: BrowserWindow | undefined;
 function post(message: ToWebview): void {
   if (process.env.AGENTECA_DEBUG) {
     const short = (key: string, value: unknown) =>
-      ['pkg', 'plan', 'catalog', 'installed', 'updates', 'usages'].includes(key) && value ? '…' : value;
+      ['pkg', 'plan', 'catalog', 'installed', 'updates', 'usages', 'selection', 'copy'].includes(key) && value
+        ? '…'
+        : value;
     console.log('→', JSON.stringify(message, short));
   }
   if (win && !win.isDestroyed()) win.webContents.send('agenteca:message', message);
@@ -126,6 +129,7 @@ async function main(): Promise<void> {
         const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
         return result.canceled ? undefined : result.filePaths[0];
       },
+      copyText: (text) => clipboard.writeText(text),
       notify: async (message, buttons) => {
         const options = {
           type: 'info' as const,
@@ -176,13 +180,11 @@ async function main(): Promise<void> {
   app.on('second-instance', (_event, args) => {
     if (win?.isMinimized()) win.restore();
     win?.focus();
-    // A link of the site opened while the app runs: its package is shown, nothing is installed.
-    const ref = packageFromArgs(args);
-    if (ref) void controller.receive({ type: 'open', ref });
+    // A link of the site opened while the app runs: its extensions are shown, nothing is installed.
+    void controller.openLinked(packagesFromArgs(args));
   });
   await win.loadURL(`${SCHEME}://${HOST}/index.html`);
-  const linked = packageFromArgs(process.argv);
-  if (linked) void controller.receive({ type: 'open', ref: linked });
+  void controller.openLinked(packagesFromArgs(process.argv));
 
   if (screenshot !== undefined) await takeScreenshot(controller, screenshot || 'screenshot.png');
   else setTimeout(() => void checkForUpdate(settings), 5000);
@@ -248,10 +250,17 @@ async function takeScreenshot(controller: Controller, file: string): Promise<voi
   await wait(Number(process.env.AGENTECA_SCREENSHOT_WAIT ?? 8000));
   const open = process.env.AGENTECA_OPEN;
   if (open) {
-    await controller.receive({ type: 'open', ref: open });
+    // A link of the site, `share`, `copy`, `updates` or the reference of an extension.
+    if (open.startsWith(`${LINK_SCHEME}:`)) await controller.openLinked(packagesFromLink(open));
+    else if (open === 'share') await controller.receive({ type: 'share' });
+    else if (open === 'copy') await controller.receive({ type: 'copySkills' });
+    else if (open === 'updates') {
+      await controller.receive({ type: 'tab', tab: 'updates' });
+      await controller.receive({ type: 'updateAll' });
+    } else await controller.receive({ type: 'open', ref: open });
     const action = process.env.AGENTECA_ACTION;
     const tools = process.env.AGENTECA_TOOLS?.split(',').filter(Boolean) as ToolId[] | undefined;
-    if (action === 'install' || action === 'update' || action === 'remove')
+    if (action === 'install' || action === 'update' || action === 'remove' || action === 'copy')
       await controller.receive({ type: 'plan', action, ...(tools ? { tools } : {}) });
     await wait(1500);
   }
@@ -260,7 +269,7 @@ async function takeScreenshot(controller: Controller, file: string): Promise<voi
   app.quit();
 }
 
-/** Links `agenteca://open?package=…` of the catalog site open the page of a package in the app. */
+/** Links `agenteca://open?package=…` of the catalog site open extensions in the app. */
 function registerLinks(): void {
   if (process.defaultApp && process.argv[1])
     app.setAsDefaultProtocolClient(LINK_SCHEME, process.execPath, [path.resolve(process.argv[1])]);

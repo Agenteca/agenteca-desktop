@@ -53,6 +53,23 @@ export function t(message: string, args: readonly (string | number | boolean)[] 
   return translate(message, [...args]);
 }
 
+/**
+ * Translate a text that depends on a count. `forms` is "singular|plural" (a literal: it is the key in
+ * the bundles); `{0}` is the count, further values start at `{1}`. A language with one form gives one.
+ */
+export function plural(
+  count: number,
+  forms: string,
+  args: readonly (string | number | boolean)[] = [],
+): string {
+  const variants = translate(forms, []).split('|');
+  const one = new Intl.PluralRules(current).select(count) === 'one';
+  return fillIn(variants[one ? 0 : variants.length - 1] ?? '', [
+    new Intl.NumberFormat(current).format(count),
+    ...args,
+  ]);
+}
+
 /** Language of the app → value for AHUB_LANG, so that ahub answers in the same language. */
 export function ahubLanguage(lang: string): string {
   return lang.toLowerCase().split('-')[0] ?? 'en';

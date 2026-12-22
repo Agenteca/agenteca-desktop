@@ -47,9 +47,9 @@ const plan = {
   planHash: 'a'.repeat(64),
   scope: 'user',
   targets: ['claude'],
-  packages: [{ name: 'pdf', identity: 'x', change: 'added' }],
+  packages: [{ name: 'pdf', identity: 'x', change: 'added', direct: true, contents: { scripts: [] } }],
   removedPackages: [],
-  files: [{ path: '.claude/skills/pdf/SKILL.md', action: 'create' }],
+  files: [{ path: '.claude/skills/pdf/SKILL.md', action: 'create', targets: ['claude'] }],
   removals: [],
   configFiles: [],
   executables: [],
@@ -73,6 +73,16 @@ async function setup(overrides: Partial<Record<keyof AhubService, unknown>> = {}
       notices: [],
     })),
     setInstallCount: vi.fn(async () => undefined),
+    skills: vi.fn(async () => ({
+      scope: 'user',
+      detected: ['claude', 'codex'],
+      skills: [
+        { name: 'notes', tools: ['claude'], copies: [{ path: '.claude/skills/notes', tools: ['claude'] }] },
+        { name: 'audit', tools: ['claude'], copies: [{ path: '.claude/skills/audit', tools: ['claude'] }] },
+      ],
+    })),
+    planCopy: vi.fn(async () => ({ ...plan, notes: [] })),
+    applyCopy: vi.fn(async () => ({ ...plan, applied: true, notices: [] })),
     ...overrides,
   } as unknown as AhubService;
   const ui: DesktopUi = {
@@ -80,6 +90,7 @@ async function setup(overrides: Partial<Record<keyof AhubService, unknown>> = {}
     chooseFolder: vi.fn(async () => path.join(dir, 'my-project')),
     notify: vi.fn(async () => 1),
     hasGit: vi.fn(async () => false),
+    copyText: vi.fn(),
   };
   const settings = new Settings(path.join(dir, 'settings.json'));
   const sent: ToWebview[] = [];
@@ -131,8 +142,25 @@ describe('controller of the window', () => {
     expect(service.apply).not.toHaveBeenCalled();
     await controller.receive({ type: 'apply', planHash: plan.planHash });
     expect(service.apply).toHaveBeenCalledWith('add', ['pdf@agenteca'], plan.planHash, undefined, []);
-    expect(last('panel')).toMatchObject({ done: '1 file(s) written, 0 removed.', pkg: { installed: true } });
+    expect(last('panel')).toMatchObject({
+      done: 'pdf is installed. Open a new conversation with your assistant to use it.',
+      pkg: { installed: true },
+    });
     expect(ui.notify).not.toHaveBeenCalled();
+  });
+
+  it('shows an installed extension as the catalog presents it, and acts on what is installed', async () => {
+    const { controller, service, last } = await setup({
+      search: vi.fn(async () => ({
+        results: [{ ...results[0]!, source: 'A/pdf#v1', webUrl: 'https://agenteca.org/packages/5' }],
+        failures: [],
+      })),
+    });
+    await controller.receive({ type: 'ready' });
+    await controller.receive({ type: 'act', ref: 'github.com/a/pdf', action: 'remove' });
+    expect(service.info).toHaveBeenCalledWith('pdf@agenteca');
+    expect(last('panel')!.pkg?.webUrl).toBe('https://agenteca.org/packages/5');
+    expect(service.plan).toHaveBeenCalledWith('remove', ['github.com/a/pdf'], undefined, []);
   });
 
   it('refuses to apply a plan blocked by the security check', async () => {
@@ -185,6 +213,72 @@ describe('controller of the window', () => {
     // A folder that was never chosen in the app is ignored.
     await controller.receive({ type: 'useProject', path: '/etc' });
     expect(settings.get().project).toBe(folder);
+  });
+
+  it('installs the extensions of a link with one plan, for those left ticked', async () => {
+    const { controller, service, last } = await setup();
+    await controller.receive({ type: 'ready' });
+    await controller.openLinked(['pdf@agenteca', 'review@agenteca', 'gone@agenteca']);
+    expect(last('panel')!.selection!.items.map((i) => [i.name, i.checked])).toEqual([
+      ['pdf', true],
+      ['review', true],
+      ['gone', false],
+    ]);
+    // What the catalog does not know cannot be ticked.
+    await controller.receive({ type: 'toggle', ref: 'gone@agenteca' });
+    await controller.receive({ type: 'plan', action: 'install' });
+    expect(service.plan).toHaveBeenLastCalledWith('add', ['pdf@agenteca', 'review@agenteca'], undefined, []);
+    expect(last('panel')!.plan).toBeDefined();
+    // Another choice: the plan shown no longer matches, it cannot be applied.
+    await controller.receive({ type: 'toggle', ref: 'review@agenteca' });
+    expect(last('panel')!.plan).toBeUndefined();
+    await controller.receive({ type: 'apply', planHash: plan.planHash });
+    expect(service.apply).not.toHaveBeenCalled();
+    await controller.receive({ type: 'plan', action: 'install' });
+    await controller.receive({ type: 'apply', planHash: plan.planHash });
+    expect(service.apply).toHaveBeenCalledWith('add', ['pdf@agenteca'], plan.planHash, undefined, []);
+    expect(last('panel')!.done).toMatch(/^pdf is installed\./);
+  });
+
+  it('opens the page of the extension when the link has only one', async () => {
+    const { controller, last } = await setup();
+    await controller.openLinked([]);
+    expect(last('panel')).toBeUndefined();
+    await controller.openLinked(['pdf@agenteca']);
+    expect(last('panel')!.pkg?.name).toBe('pdf');
+  });
+
+  it('gives a link to the installed extensions, and copies it', async () => {
+    const mine = { identity: 'github.com/a/pdf', name: 'pdf', source: 'git', direct: true, targets: [] };
+    const { controller, ui, last } = await setup({
+      installed: vi.fn(async () => [{ ...mine, files: [], mergedFiles: [] }]),
+      search: vi.fn(async () => ({
+        results: [{ ...results[0]!, source: 'a/pdf', webUrl: 'https://agenteca.org/packages/5' }],
+        failures: [],
+      })),
+    });
+    await controller.receive({ type: 'share' });
+    await controller.receive({ type: 'copyLink' });
+    expect(ui.copyText).toHaveBeenCalledWith('https://agenteca.org/selection?p=5');
+    await controller.receive({ type: 'toggle', ref: 'github.com/a/pdf' });
+    expect(last('panel')!.selection!.url).toBeUndefined();
+  });
+
+  it('copies skills to another tool, after the plan', async () => {
+    const { controller, service, last } = await setup();
+    await controller.receive({ type: 'copySkills' });
+    expect(last('panel')!.copy).toMatchObject({ from: 'claude', to: ['codex'] });
+    await controller.receive({ type: 'toggle', ref: 'audit' });
+    await controller.receive({ type: 'copyTools', from: 'claude', to: ['gemini', 'codex'] });
+    await controller.receive({ type: 'plan', action: 'copy' });
+    const source = { from: 'claude', to: ['gemini', 'codex'], skills: ['notes'] };
+    expect(service.planCopy).toHaveBeenCalledWith(source, []);
+    await controller.receive({ type: 'apply', planHash: plan.planHash });
+    expect(service.applyCopy).toHaveBeenCalledWith(source, plan.planHash, []);
+    expect(last('panel')!.done).toMatch(/^1 skill copied\./);
+    await controller.receive({ type: 'copyTools', from: 'claude', to: [] });
+    await controller.receive({ type: 'plan', action: 'copy' });
+    expect(service.planCopy).toHaveBeenCalledTimes(1);
   });
 
   it('opens only https links', async () => {

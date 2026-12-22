@@ -1,19 +1,24 @@
 /**
- * Script of the Agenteca window: the list on the left, the open package on the right. It receives
+ * Script of the Agenteca window: the list on the left, the open extension on the right. It receives
  * plain data from the main process and writes it into the page as text: nothing coming from a
- * package is ever parsed as HTML. The look follows the "Vitrine" style of the catalog site.
+ * extension is ever parsed as HTML. The look follows the "Vitrine" style of the catalog site.
  */
 import type {
   Boot,
   Card,
   ContextState,
+  CopyView,
   FromWebview,
+  Line,
+  PackageView,
   PanelState,
   PlanView,
+  SelectionView,
   SidebarState,
   ToolId,
   ToWebview,
 } from '../src/protocol';
+import { toolLabel, TOOLS } from '../src/tools';
 import type { webviewStrings } from '../src/view-model';
 
 /** Given by the preload script: the only door to the app. */
@@ -34,26 +39,6 @@ const listEl = document.getElementById('list')!;
 const detailEl = document.getElementById('detail')!;
 let context: ContextState | undefined;
 
-const TOOLS: Array<{ id: ToolId; label: string }> = [
-  { id: 'claude', label: 'Claude Code' },
-  { id: 'codex', label: 'Codex' },
-  { id: 'copilot', label: 'Copilot' },
-  { id: 'cursor', label: 'Cursor' },
-  { id: 'opencode', label: 'OpenCode' },
-  { id: 'antigravity', label: 'Antigravity' },
-  { id: 'codebuddy', label: 'CodeBuddy' },
-  { id: 'deepseek', label: 'DeepSeek Harness' },
-  { id: 'gemini', label: 'Gemini CLI' },
-  { id: 'junie', label: 'Junie (JetBrains)' },
-  { id: 'kimi', label: 'Kimi Code' },
-  { id: 'mistral', label: 'Mistral Vibe' },
-  { id: 'qoder', label: 'Qoder' },
-  { id: 'qwen', label: 'Qwen Code' },
-  { id: 'trae', label: 'TRAE' },
-  { id: 'zcode', label: 'ZCode' },
-];
-const toolLabel = (id: ToolId) => TOOLS.find((x) => x.id === id)?.label ?? id;
-
 /** Main tools, always shown; the others appear once chosen, or when the whole list is opened. */
 const MAIN_TOOLS: ToolId[] = ['claude', 'codex', 'copilot', 'cursor', 'gemini'];
 let allToolsOpen = false;
@@ -63,11 +48,12 @@ function toolPills(
   selected: readonly string[],
   toggle: (id: ToolId) => void,
   redraw: () => void,
+  tools: typeof TOOLS = TOOLS,
 ): HTMLElement {
   const shown = allToolsOpen
-    ? TOOLS
-    : TOOLS.filter((tool) => MAIN_TOOLS.includes(tool.id) || selected.includes(tool.id));
-  const hidden = TOOLS.length - shown.length;
+    ? tools
+    : tools.filter((tool) => MAIN_TOOLS.includes(tool.id) || selected.includes(tool.id));
+  const hidden = tools.length - shown.length;
   return h(
     'div',
     { class: 'pills', role: 'group', 'aria-label': s.tools },
@@ -144,7 +130,7 @@ function icon(name: string, large = false): HTMLElement {
     letters,
   );
 }
-/** The tools of a package as coloured dots; a package that works with every tool says so in words. */
+/** The tools of an extension as coloured dots; one that works with every tool says so in words. */
 const dots = (tools: ToolId[]) =>
   TOOLS.every((tool) => tools.includes(tool.id))
     ? h(
@@ -348,6 +334,19 @@ function renderSidebar(state: SidebarState): void {
           ),
         )
       : null,
+    state.tab === 'installed'
+      ? h(
+          'div',
+          { class: 'pad side-actions' },
+          state.installed.length > 0 &&
+            h('button', { class: 'mini', onclick: () => vscode.postMessage({ type: 'share' }) }, s.share),
+          h(
+            'button',
+            { class: 'mini', onclick: () => vscode.postMessage({ type: 'copySkills' }) },
+            s.copySkills,
+          ),
+        )
+      : null,
     state.loading && list.length === 0
       ? h('p', { class: 'muted pad' }, s.loading)
       : list.length === 0
@@ -360,58 +359,64 @@ function renderSidebar(state: SidebarState): void {
   }
 }
 
-// --- Package panel -----------------------------------------------------------
+// --- Extension panel ---------------------------------------------------------
 
-let panelTab: 'overview' | 'files' | 'security' = 'overview';
+let panelTab: 'overview' | 'technical' = 'overview';
 let selectedFile: string | undefined;
 let lastAction: 'install' | 'update' | 'remove' = 'install';
 
-function scanBlock(scan: PlanView['scan']): HTMLElement {
-  const tone = scan.blocked ? 'danger' : scan.critical + scan.warning > 0 ? 'warning' : 'ok';
+const SIGNS = { ok: '✓', info: 'i', warning: '!', danger: '!' } as const;
+
+/** Plain sentences, each with a sign for its tone. */
+function lineList(lines: Line[]): HTMLElement {
   return h(
-    'div',
-    { class: `notice ${tone}` },
-    h(
-      'p',
-      {},
-      h('b', {}, s.security),
-      ' — ',
-      scan.blocked
-        ? s.blocked
-        : scan.critical + scan.warning === 0
-          ? s.nothingToReport
-          : `${scan.critical} ${s.critical}, ${scan.warning} ${s.warnings}`,
+    'ul',
+    { class: 'lines' },
+    ...lines.map((l) =>
+      h(
+        'li',
+        {},
+        h('span', { class: `tone ${l.tone}`, 'aria-hidden': 'true' }, SIGNS[l.tone]),
+        h('div', {}, h('b', {}, l.text), l.detail ? h(l.code ? 'code' : 'p', {}, l.detail) : null),
+      ),
     ),
-    scan.findings.length > 0
-      ? h(
-          'ul',
-          {},
-          ...scan.findings.map((f) => h('li', {}, h('code', {}, f.where), ` [${f.severity}] ${f.message}`)),
-        )
-      : null,
   );
 }
 
-function runsList(runs: PlanView['runs']): HTMLElement {
-  return runs.length === 0
-    ? h('p', { class: 'muted' }, s.nothingRuns)
+const box = (title: string, ...children: Child[]): HTMLElement =>
+  h('section', { class: 'box' }, h('h2', {}, title), ...children);
+
+/** What the check found, line by line; nothing when it found nothing. */
+function findingsList(scan: PlanView['scan']): HTMLElement | null {
+  return scan.findings.length === 0
+    ? null
     : h(
         'ul',
-        { class: 'runs' },
-        ...runs.map((r) =>
-          h(
-            'li',
-            {},
-            h('span', { class: 'sign' }, r.kind === 'hook' ? '⚡' : '▣'),
-            h(
-              'div',
-              {},
-              h('b', {}, `${r.kind === 'hook' ? s.hook : s.mcp} ${r.name}`),
-              r.kind === 'hook' ? h('span', { class: 'muted' }, r.detail) : h('code', {}, r.detail),
-            ),
-          ),
-        ),
+        { class: 'findings' },
+        ...scan.findings.map((f) => h('li', {}, h('code', {}, f.where), ` [${f.severity}] ${f.message}`)),
       );
+}
+
+/** Exact commands and addresses, as the tools will use them. */
+function runsList(runs: PlanView['runs']): HTMLElement {
+  return h(
+    'ul',
+    { class: 'runs' },
+    ...runs.map((r) =>
+      h(
+        'li',
+        {},
+        h('span', { class: 'sign' }, r.kind === 'hook' ? '⚡' : '▣'),
+        h(
+          'div',
+          {},
+          h('b', {}, `${r.kind === 'hook' ? s.automation : s.mcp} ${r.name}`),
+          r.tools ? h('span', { class: 'muted' }, ` — ${r.tools}`) : null,
+          h('code', {}, r.detail),
+        ),
+      ),
+    ),
+  );
 }
 
 /**
@@ -435,6 +440,35 @@ function toolChoice(plan: PlanView, redraw: () => void): HTMLElement {
   );
 }
 
+const planWords = (kind: PlanView['kind']) =>
+  ({
+    add: { title: s.beforeInstall, apply: s.installNow },
+    update: { title: s.beforeUpdate, apply: s.updateNow },
+    remove: { title: s.beforeRemove, apply: s.removeNow },
+    copy: { title: s.beforeCopy, apply: s.copyNow },
+  })[kind];
+
+/** What an update changes, extension by extension. */
+function changesList(changes: PlanView['changes']): HTMLElement[] {
+  return changes.map((c) =>
+    h(
+      'section',
+      { class: 'change' },
+      h('h3', {}, c.name, c.versions ? h('span', { class: 'muted' }, c.versions) : null),
+      lineList(c.lines),
+      c.url
+        ? h(
+            'button',
+            { class: 'link', onclick: () => vscode.postMessage({ type: 'openWeb', url: c.url! }) },
+            `${s.seeDifference} ↗`,
+          )
+        : null,
+    ),
+  );
+}
+
+let planFilesOpen = false;
+
 function planBlock(plan: PlanView, redraw: () => void): HTMLElement {
   const section = (title: string, items: HTMLElement[]) =>
     items.length === 0
@@ -446,44 +480,29 @@ function planBlock(plan: PlanView, redraw: () => void): HTMLElement {
           h('ul', { class: 'files-list' }, ...items),
         );
   const sign = { create: '+', update: '~', conflict: '!' } as const;
+  const words = planWords(plan.kind);
+  const files = plan.write.length + plan.remove.length + plan.config.length;
   return h(
     'section',
     { class: 'plan' },
-    h(
-      'header',
-      {},
-      h('b', {}, s.planTitle),
-      h('span', { class: 'muted mono' }, `${plan.planHash.slice(0, 8)}…`),
-    ),
+    h('header', {}, h('b', {}, words.title)),
     plan.empty
-      ? h('p', { class: 'pad' }, s.nothingToDo)
+      ? h(
+          'div',
+          { class: 'pad' },
+          plan.kind === 'add' ? toolChoice(plan, redraw) : null,
+          h('p', {}, plan.kind === 'update' ? s.upToDate : s.nothingToDo),
+          plan.kind === 'copy' ? lineList(plan.summary.filter((l) => l.tone === 'info')) : null,
+        )
       : h(
           'div',
           { class: 'pad' },
-          plan.kind === 'add'
-            ? toolChoice(plan, redraw)
-            : h(
-                'p',
-                {},
-                h('b', {}, s.planFor),
-                ' ',
-                plan.targets.map((x) => toolLabel(x as ToolId)).join(', '),
-              ),
-          section(
-            s.planWrite,
-            plan.write.map((f) => h('li', { class: f.action }, `${sign[f.action]} ${f.path}`)),
-          ),
-          section(
-            s.planRemove,
-            plan.remove.map((f) => h('li', { class: f.conflict ? 'conflict' : 'remove' }, `- ${f.path}`)),
-          ),
-          section(
-            s.planConfig,
-            plan.config.map((c) => h('li', { class: 'update' }, `~ ${c.path} — ${c.changes}`)),
-          ),
-          h('h4', {}, s.planRuns),
-          runsList(plan.runs),
-          scanBlock(plan.scan),
+          plan.kind === 'add' ? toolChoice(plan, redraw) : null,
+          ...changesList(plan.changes),
+          lineList(plan.summary),
+          findingsList(plan.scan),
+          plan.runs.length > 0 ? h('h4', {}, s.planRuns) : null,
+          plan.runs.length > 0 ? runsList(plan.runs) : null,
           plan.conflicts.length > 0
             ? h(
                 'div',
@@ -497,7 +516,33 @@ function planBlock(plan: PlanView, redraw: () => void): HTMLElement {
                 ),
               )
             : null,
-          h('p', { class: 'muted' }, s.noScript),
+          files > 0
+            ? h(
+                'details',
+                {
+                  class: 'plan-files',
+                  open: planFilesOpen,
+                  ontoggle: (e: Event) => {
+                    planFilesOpen = (e.target as HTMLDetailsElement).open;
+                  },
+                },
+                h('summary', {}, `${s.everyFile} (${files})`),
+                section(
+                  s.planWrite,
+                  plan.write.map((f) => h('li', { class: f.action }, `${sign[f.action]} ${f.path}`)),
+                ),
+                section(
+                  s.planRemove,
+                  plan.remove.map((f) =>
+                    h('li', { class: f.conflict ? 'conflict' : 'remove' }, `- ${f.path}`),
+                  ),
+                ),
+                section(
+                  s.planConfig,
+                  plan.config.map((c) => h('li', { class: 'update' }, `~ ${c.path} — ${c.changes}`)),
+                ),
+              )
+            : null,
         ),
     h(
       'footer',
@@ -511,8 +556,164 @@ function planBlock(plan: PlanView, redraw: () => void): HTMLElement {
             disabled: plan.scan.blocked || plan.conflicts.length > 0,
             onclick: () => vscode.postMessage({ type: 'apply', planHash: plan.planHash }),
           },
-          s.apply,
+          words.apply,
         ),
+    ),
+  );
+}
+
+/** Lines to tick: extensions of a selection, or skills to copy. */
+function tickList(
+  items: Array<{ ref: string; name: string; description: string; checked: boolean; note?: string }>,
+): HTMLElement {
+  return h(
+    'ul',
+    { class: 'ticks' },
+    ...items.map((item, i) =>
+      h(
+        'li',
+        {},
+        h('input', {
+          type: 'checkbox',
+          id: `tick-${i}`,
+          checked: item.checked,
+          disabled: item.note !== undefined && !item.checked,
+          onchange: () => vscode.postMessage({ type: 'toggle', ref: item.ref }),
+        }),
+        h(
+          'label',
+          { for: `tick-${i}` },
+          icon(item.name),
+          h(
+            'span',
+            { class: 'body' },
+            h('b', {}, item.name),
+            item.description ? h('span', { class: 'desc' }, item.description) : null,
+            item.note ? h('span', { class: 'note' }, item.note) : null,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+function selectionBlock(selection: SelectionView): HTMLElement {
+  const count = selection.items.filter((i) => i.checked).length;
+  if (selection.mode === 'install')
+    return h(
+      'div',
+      {},
+      h('p', { class: 'lead' }, s.selectionText),
+      tickList(selection.items),
+      h(
+        'div',
+        { class: 'actions end' },
+        h(
+          'button',
+          {
+            class: 'btn accent',
+            disabled: count === 0,
+            onclick: () => {
+              lastAction = 'install';
+              vscode.postMessage({ type: 'plan', action: 'install' });
+            },
+          },
+          `${s.continue} (${count})`,
+        ),
+      ),
+    );
+  return h(
+    'div',
+    {},
+    h('p', { class: 'lead' }, selection.items.length > 0 ? s.shareText : s.shareNothing),
+    selection.items.length > 0 ? tickList(selection.items) : null,
+    selection.left ? h('p', { class: 'muted' }, format(s.shareLeft, selection.left.join(', '))) : null,
+    selection.url
+      ? h(
+          'div',
+          { class: 'share-link' },
+          h('input', {
+            type: 'text',
+            readonly: true,
+            'aria-label': s.shareLink,
+            value: selection.url,
+            onfocus: (e: Event) => (e.target as HTMLInputElement).select(),
+          }),
+          h(
+            'button',
+            { class: 'btn accent', onclick: () => vscode.postMessage({ type: 'copyLink' }) },
+            s.copyLink,
+          ),
+          h(
+            'button',
+            { class: 'btn', onclick: () => vscode.postMessage({ type: 'openWeb', url: selection.url! }) },
+            `${s.seePage} ↗`,
+          ),
+        )
+      : null,
+  );
+}
+
+function copyBlock(copy: CopyView, redraw: () => void): HTMLElement {
+  const count = copy.items.filter((i) => i.checked).length;
+  const choose = (from: ToolId, to: ToolId[]) => vscode.postMessage({ type: 'copyTools', from, to });
+  return h(
+    'div',
+    {},
+    h('p', { class: 'lead' }, s.copyText),
+    h('h3', {}, s.copyFrom),
+    h(
+      'div',
+      { class: 'pills', role: 'radiogroup', 'aria-label': s.copyFrom },
+      ...copy.sources.map((id) =>
+        h(
+          'button',
+          {
+            class: 'pill',
+            role: 'radio',
+            'aria-checked': String(id === copy.from),
+            'aria-pressed': String(id === copy.from),
+            onclick: () =>
+              id !== copy.from &&
+              choose(
+                id,
+                copy.to.filter((x) => x !== id),
+              ),
+          },
+          h('span', { class: `dot ${id}` }),
+          toolLabel(id),
+        ),
+      ),
+    ),
+    h('h3', {}, s.copyTo),
+    toolPills(
+      copy.to,
+      (id) => choose(copy.from, copy.to.includes(id) ? copy.to.filter((x) => x !== id) : [...copy.to, id]),
+      redraw,
+      TOOLS.filter((tool) => tool.id !== copy.from),
+    ),
+    h('h3', {}, s.copyWhich),
+    tickList(
+      copy.items.map((i) => ({
+        ref: i.name,
+        name: i.name,
+        description: i.description,
+        checked: i.checked,
+        ...(i.present ? { note: s.alreadyThere } : {}),
+      })),
+    ),
+    h(
+      'div',
+      { class: 'actions end' },
+      h(
+        'button',
+        {
+          class: 'btn accent',
+          disabled: count === 0 || copy.to.length === 0,
+          onclick: () => vscode.postMessage({ type: 'plan', action: 'copy' }),
+        },
+        `${s.continue} (${count})`,
+      ),
     ),
   );
 }
@@ -554,6 +755,128 @@ function chooseToolsBlock(): HTMLElement {
   );
 }
 
+/** Requests to try once it is installed; the assistant then uses the extension on its own. */
+function examplesBox(pkg: PackageView): HTMLElement | null {
+  if (pkg.examples.length === 0) return null;
+  return box(
+    s.asks,
+    h('p', { class: 'muted' }, s.asksHint),
+    h(
+      'ul',
+      { class: 'asks' },
+      ...pkg.examples.map((example, index) =>
+        h(
+          'li',
+          {},
+          h('span', { class: 'bubble' }, example),
+          h(
+            'button',
+            {
+              class: 'mini',
+              onclick: (e: Event) => {
+                const button = e.currentTarget as HTMLElement;
+                vscode.postMessage({ type: 'copyExample', index });
+                button.textContent = `✓ ${s.copied}`;
+                window.setTimeout(() => (button.textContent = s.copy), 2000);
+              },
+            },
+            s.copy,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+function addsBox(pkg: PackageView): HTMLElement {
+  return box(
+    s.adds,
+    pkg.adds.length === 0 ? h('p', { class: 'muted' }, s.addsNothing) : null,
+    h(
+      'ul',
+      { class: 'lines' },
+      ...pkg.adds.map((a) =>
+        h(
+          'li',
+          {},
+          h(
+            'span',
+            { class: `tone ${a.runs ? 'warning' : 'info'}`, 'aria-hidden': 'true' },
+            a.runs ? '!' : '+',
+          ),
+          h(
+            'div',
+            {},
+            h('b', {}, a.title),
+            h('p', {}, a.text),
+            h(
+              'p',
+              { class: 'names' },
+              ...a.names.slice(0, 8).map((n) => h('span', {}, n)),
+              a.names.length > 8 ? h('span', {}, `+${a.names.length - 8}`) : null,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/** For who wants to verify: origin, exact commands, the check line by line, every file. */
+function technical(pkg: PackageView, redraw: () => void): HTMLElement {
+  const file = pkg.files.find((f) => f.path === selectedFile) ?? pkg.files.find((f) => f.text !== undefined);
+  return h(
+    'div',
+    {},
+    h(
+      'dl',
+      { class: 'facts' },
+      h('dt', {}, s.source),
+      h('dd', {}, h('code', {}, pkg.source)),
+      pkg.commit ? h('dt', {}, s.revision) : null,
+      pkg.commit ? h('dd', {}, h('code', {}, pkg.commit.slice(0, 12))) : null,
+      pkg.license ? h('dt', {}, s.license) : null,
+      pkg.license ? h('dd', {}, pkg.license) : null,
+    ),
+    h('h3', {}, s.security),
+    pkg.scan.blocked ? h('p', { class: 'notice danger' }, s.blocked) : null,
+    findingsList(pkg.scan) ?? h('p', { class: 'muted' }, s.nothingToReport),
+    pkg.runs.length > 0 ? h('h3', {}, s.whatRuns) : null,
+    pkg.runs.length > 0 ? runsList(pkg.runs) : null,
+    h('h3', {}, `${s.files} (${pkg.files.length})`),
+    h(
+      'div',
+      { class: 'files' },
+      h(
+        'ul',
+        { class: 'tree' },
+        ...pkg.files.map((f) =>
+          h(
+            'li',
+            {},
+            h(
+              'button',
+              {
+                'aria-current': String(f.path === file?.path),
+                disabled: f.text === undefined,
+                onclick: () => {
+                  selectedFile = f.path;
+                  redraw();
+                },
+              },
+              f.path,
+              f.text === undefined ? ` (${s.notShown})` : '',
+            ),
+          ),
+        ),
+      ),
+      file?.text !== undefined
+        ? h('pre', {}, h('code', {}, file.text))
+        : h('p', { class: 'muted' }, s.chooseFile),
+    ),
+  );
+}
+
 function renderPanel(state: PanelState): void {
   const pkg = state.pkg;
   const act = (action: 'install' | 'update' | 'remove') => () => {
@@ -569,7 +892,7 @@ function renderPanel(state: PanelState): void {
           'div',
           {},
           h('h1', {}, pkg.name),
-          h('p', { class: 'muted' }, [pkg.version, pkg.license].filter(Boolean).join(' · ')),
+          pkg.version ? h('p', { class: 'muted' }, format(s.version, pkg.version)) : null,
           !state.plan &&
             !state.chooseTools &&
             h(
@@ -597,8 +920,7 @@ function renderPanel(state: PanelState): void {
         ...(
           [
             ['overview', s.overview],
-            ['files', `${s.contents} (${pkg.files.length})`],
-            ['security', s.security],
+            ['technical', s.technical],
           ] as const
         ).map(([id, label]) =>
           h(
@@ -617,61 +939,34 @@ function renderPanel(state: PanelState): void {
       )
     : null;
 
+  const redraw = () => renderPanel(state);
   let body: HTMLElement | null = null;
-  if (pkg && panelTab === 'overview')
+  if (state.selection) body = selectionBlock(state.selection);
+  else if (state.copy) body = copyBlock(state.copy, redraw);
+  else if (pkg && panelTab === 'technical') body = technical(pkg, redraw);
+  else if (pkg)
     body = h(
       'div',
       {},
       pkg.description ? h('p', { class: 'lead' }, pkg.description) : null,
-      h('h3', {}, s.whatItInstalls),
-      h('ul', {}, ...pkg.contents.map((c) => h('li', {}, h('b', {}, c.label), ' — ', c.items.join(', ')))),
-      h('h3', {}, s.whatRuns),
-      runsList(pkg.runs),
-      h(
-        'dl',
-        { class: 'facts' },
-        h('dt', {}, s.source),
-        h('dd', {}, h('code', {}, pkg.source)),
-        pkg.commit ? h('dt', {}, s.revision) : null,
-        pkg.commit ? h('dd', {}, h('code', {}, pkg.commit.slice(0, 12))) : null,
-      ),
-    );
-  if (pkg && panelTab === 'files') {
-    const file =
-      pkg.files.find((f) => f.path === selectedFile) ?? pkg.files.find((f) => f.text !== undefined);
-    body = h(
-      'div',
-      { class: 'files' },
-      h(
-        'ul',
-        { class: 'tree' },
-        ...pkg.files.map((f) =>
-          h(
-            'li',
-            {},
-            h(
-              'button',
-              {
-                'aria-current': String(f.path === file?.path),
-                disabled: f.text === undefined,
-                onclick: () => {
-                  selectedFile = f.path;
-                  renderPanel(state);
-                },
-              },
-              f.path,
-              f.text === undefined ? ` (${s.notShown})` : '',
-            ),
-          ),
+      examplesBox(pkg),
+      addsBox(pkg),
+      box(
+        s.safe,
+        lineList(pkg.safety),
+        h(
+          'button',
+          {
+            class: 'link',
+            onclick: () => {
+              panelTab = 'technical';
+              redraw();
+            },
+          },
+          s.seeDetail,
         ),
       ),
-      file?.text !== undefined
-        ? h('pre', {}, h('code', {}, file.text))
-        : h('p', { class: 'muted' }, s.chooseFile),
     );
-  }
-  if (pkg && panelTab === 'security')
-    body = h('div', {}, scanBlock(pkg.scan), h('h3', {}, s.whatRuns), runsList(pkg.runs));
 
   fill(
     detailEl,
@@ -693,7 +988,7 @@ function renderPanel(state: PanelState): void {
       state.error ? h('p', { class: 'notice danger', role: 'alert' }, state.error) : null,
       state.done ? h('p', { class: 'notice ok', role: 'status' }, state.done) : null,
       state.chooseTools ? chooseToolsBlock() : null,
-      state.plan ? planBlock(state.plan, () => renderPanel(state)) : null,
+      state.plan ? planBlock(state.plan, redraw) : null,
       !state.plan && !state.chooseTools && tabs,
       !state.plan && !state.chooseTools && body,
     ),
@@ -807,10 +1102,12 @@ async function start(): Promise<void> {
       panelOpen = undefined;
       renderWelcome();
     } else {
-      // Another package: back to its overview.
+      // Another extension: back to its overview, at the top.
       if (panelOpen !== m.state.title) {
         panelTab = 'overview';
         selectedFile = undefined;
+        planFilesOpen = false;
+        detailEl.scrollTop = 0;
       }
       panelOpen = m.state.title;
       renderPanel(m.state);

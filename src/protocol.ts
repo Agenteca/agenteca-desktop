@@ -64,6 +64,25 @@ export interface SidebarState {
   warnings: string[];
 }
 
+/** A plain sentence with its tone, and more detail below when there is some. */
+export interface Line {
+  tone: 'ok' | 'info' | 'warning' | 'danger';
+  text: string;
+  detail?: string;
+  /** `detail` is a command or an address, to read exactly as written. */
+  code?: boolean;
+}
+
+/** Something an extension runs or connects to. */
+export interface Run {
+  kind: 'hook' | 'mcp';
+  name: string;
+  /** Exact command, or address of an online service. */
+  detail: string;
+  /** Tools that start it, in a plan. */
+  tools?: string;
+}
+
 export interface PackageView {
   ref: string;
   name: string;
@@ -74,8 +93,13 @@ export interface PackageView {
   commit?: string;
   webUrl?: string;
   installed: boolean;
-  contents: Array<{ label: string; items: string[] }>;
-  runs: Array<{ kind: 'hook' | 'mcp'; name: string; detail: string }>;
+  /** Examples of requests it answers, from its catalog. */
+  examples: string[];
+  /** What it brings to the assistant, kind by kind, in everyday words. */
+  adds: Array<{ title: string; text: string; names: string[]; runs: boolean }>;
+  /** Whether it is safe, in a few plain answers. */
+  safety: Line[];
+  runs: Run[];
   scan: {
     blocked: boolean;
     critical: number;
@@ -85,14 +109,29 @@ export interface PackageView {
   files: Array<{ path: string; size: number; text?: string }>;
 }
 
+/** What an update changes in an extension, in plain sentences. */
+export interface ChangeView {
+  name: string;
+  /** "v1.0.0 → v1.1.0", when both versions have a name. */
+  versions?: string;
+  lines: Line[];
+  /** Page of the code host showing the difference. */
+  url?: string;
+}
+
 export interface PlanView {
-  kind: 'add' | 'update' | 'remove';
+  kind: 'add' | 'update' | 'remove' | 'copy';
   planHash: string;
+  /** What will happen, in a few plain sentences. */
+  summary: Line[];
+  /** What the update changes, extension by extension. */
+  changes: ChangeView[];
   targets: string[];
   write: Array<{ path: string; action: 'create' | 'update' | 'conflict' }>;
   remove: Array<{ path: string; conflict: boolean }>;
   config: Array<{ path: string; changes: string }>;
-  runs: Array<{ kind: 'hook' | 'mcp'; name: string; detail: string }>;
+  /** Only what is new: what an installed extension already runs is not listed again. */
+  runs: Run[];
   scan: {
     blocked: boolean;
     critical: number;
@@ -103,8 +142,44 @@ export interface PlanView {
   empty: boolean;
 }
 
+/** Several extensions at once: those of a link to install, or the installed ones to share. */
+export interface SelectionView {
+  mode: 'install' | 'share';
+  items: Array<{
+    ref: string;
+    name: string;
+    description: string;
+    checked: boolean;
+    /** Why it cannot be ticked: already installed, not in the catalog. */
+    note?: string;
+  }>;
+  /** Address of the selection on the catalog site (to share). */
+  url?: string;
+  /** Installed extensions that no catalog lists: they cannot be shared by a link. */
+  left?: string[];
+}
+
+/** Skills to copy from one tool to others. */
+export interface CopyView {
+  /** Tools that have skills, those found on the computer first. */
+  sources: ToolId[];
+  from: ToolId;
+  to: ToolId[];
+  items: Array<{
+    name: string;
+    description: string;
+    /** Written by the user, not installed by Agenteca. */
+    own: boolean;
+    checked: boolean;
+    /** Every chosen tool already has it. */
+    present: boolean;
+  }>;
+}
+
 export interface PanelState {
   title: string;
+  selection?: SelectionView;
+  copy?: CopyView;
   pkg?: PackageView;
   plan?: PlanView;
   /** Tools must be chosen: none was detected in the project. */
@@ -146,7 +221,13 @@ export type FromWebview =
   | { type: 'updateAll' }
   | { type: 'refresh' }
   | { type: 'openWeb'; url: string }
-  | { type: 'plan'; action: 'install' | 'update' | 'remove'; tools?: ToolId[] }
+  | { type: 'toggle'; ref: string }
+  | { type: 'share' }
+  | { type: 'copyLink' }
+  | { type: 'copyExample'; index: number }
+  | { type: 'copySkills' }
+  | { type: 'copyTools'; from: ToolId; to: ToolId[] }
+  | { type: 'plan'; action: 'install' | 'update' | 'remove' | 'copy'; tools?: ToolId[] }
   | { type: 'apply'; planHash: string }
   | { type: 'overwrite' }
   | { type: 'cancel' };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isMessage } from '../../src/messages';
+import { TOOLS } from '../../src/tools';
 
 describe('messages of the window', () => {
   it('accepts the known messages', () => {
@@ -15,6 +16,15 @@ describe('messages of the window', () => {
       { type: 'plan', action: 'install', tools: ['cursor'] },
       { type: 'apply', planHash: 'a'.repeat(64) },
       { type: 'openWeb', url: 'https://agenteca.org' },
+      { type: 'share' },
+      { type: 'copyLink' },
+      { type: 'copyExample', index: 0 },
+      { type: 'copySkills' },
+      { type: 'copyTools', from: 'claude', to: ['codex', 'gemini'] },
+      { type: 'toggle', ref: 'pdf@agenteca' },
+      { type: 'plan', action: 'copy' },
+      // Every tool at once: more than the five main ones.
+      { type: 'plan', action: 'install', tools: TOOLS.map((x) => x.id) },
     ])
       expect(isMessage(m), JSON.stringify(m)).toBe(true);
   });
@@ -30,6 +40,9 @@ describe('messages of the window', () => {
       { type: 'tab', tab: 'settings' },
       { type: 'useProject', path: 42 },
       { type: 'apply' },
+      { type: 'act', ref: 'pdf', action: 'copy' },
+      { type: 'copyTools', from: 'emacs', to: [] },
+      { type: 'copyExample', index: -1 },
     ])
       expect(isMessage(m), JSON.stringify(m)).toBe(false);
   });

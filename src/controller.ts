@@ -1,10 +1,29 @@
 import path from 'node:path';
-import type { InstalledPackageData, SearchResultData } from '@agenteca/cli/client';
-import { t } from './l10n';
-import type { ContextState, FromWebview, PanelState, SidebarState, ToolId, ToWebview } from './protocol';
-import { type AhubService, type ChangeKind, UserError } from './service';
+import type { InstalledPackageData, SearchResultData, SkillsData } from '@agenteca/cli/client';
+import { plural, t } from './l10n';
+import type {
+  ContextState,
+  FromWebview,
+  PanelState,
+  SelectionView,
+  SidebarState,
+  ToolId,
+  ToWebview,
+} from './protocol';
+import { type AhubService, type ChangeKind, type CopySource, UserError } from './service';
 import type { Settings } from './settings';
-import { catalogCards, installedCards, packageView, planView, updateCards, usages } from './view-model';
+import {
+  catalogCards,
+  catalogIdentity,
+  copyView,
+  installedCards,
+  packageView,
+  planView,
+  selectionView,
+  shareView,
+  updateCards,
+  usages,
+} from './view-model';
 
 /** What the controller asks of the desktop: dialogs, links, and whether Git is there. */
 export interface DesktopUi {
@@ -12,6 +31,8 @@ export interface DesktopUi {
   openExternal(url: string): void;
   /** Asks for a folder; undefined when the user cancels. */
   chooseFolder(): Promise<string | undefined>;
+  /** Puts a text in the clipboard. */
+  copyText(text: string): void;
   /** Shows a message with buttons; resolves to the index of the button chosen. */
   notify(message: string, buttons: string[]): Promise<number>;
   /** Whether the `git` command can be run. */
@@ -19,12 +40,13 @@ export interface DesktopUi {
 }
 
 const ALL = '*';
+type Action = 'install' | 'update' | 'remove' | 'copy';
 const GIT_URL = 'https://git-scm.com/downloads';
 const placeOf = (folder: string) => ({ path: folder, name: path.basename(folder) || folder });
 
 /**
- * Everything the window shows, kept in the main process: the list (catalog, installed packages,
- * updates) and the open package with its plan. A change is applied only after the user approves
+ * Everything the window shows, kept in the main process: the list (catalog, installed extensions,
+ * updates) and, on the right, an extension, a selection of several or a copy of skills, with its plan. A change is applied only after the user approves
  * that exact plan (planHash).
  */
 export class Controller {
@@ -41,11 +63,17 @@ export class Controller {
   };
   private panel: PanelState | null = null;
   private open: { ref: string; webUrl?: string } | undefined;
-  private kind: ChangeKind = 'add';
+  private kind: ChangeKind | 'copy' = 'add';
+  /** The extensions of a link, or the installed ones to share; `ticks` are the user's choices. */
+  private selection: { mode: 'install' | 'share'; refs: string[]; ticks: Map<string, boolean> } | undefined;
+  /** Skills found for a copy between tools, and the user's choices. */
+  private copy: { data: SkillsData; from?: ToolId; to?: ToolId[]; unticked: Set<string> } | undefined;
   private tools: ToolId[] | undefined;
   private overwrite: string[] = [];
   private gitMissing = false;
   private results: SearchResultData[] = [];
+  /** The whole catalog, read at the start: descriptions and pages of the installed extensions. */
+  private directory: SearchResultData[] = [];
   private installedData: InstalledPackageData[] = [];
   private loadId = 0;
   private panelId = 0;
@@ -113,6 +141,7 @@ export class Controller {
     if (id !== this.loadId) return;
     this.installedData = installed;
     this.results = found?.results ?? [];
+    if (found && !this.sidebar.query) this.directory = found.results;
     const foundUsages = usages(this.results);
     const usage = foundUsages.some((u) => u.tag === this.sidebar.usage) ? this.sidebar.usage : undefined;
     this.sidebar = {
@@ -121,7 +150,7 @@ export class Controller {
       usage,
       loading: false,
       error,
-      installed: installedCards(installed),
+      installed: installedCards(installed, this.directory),
       updates: updateCards(outdated),
       catalog: [],
       warnings: found?.failures.map((f) => `${f.registry}: ${f.message}`) ?? [],
@@ -137,20 +166,31 @@ export class Controller {
     );
   }
 
-  // --- Open package ----------------------------------------------------------
-
-  /** Shows a package; with `action`, computes its plan at once. */
-  async openPackage(ref: string, action?: 'install' | 'update' | 'remove'): Promise<void> {
-    const card = this.card(ref);
-    const id = ++this.panelId;
-    this.open = { ref, ...(card?.webUrl ? { webUrl: card.webUrl } : {}) };
+  /** Forgets what the right side was showing, and gives a number to what comes next. */
+  private leave(): number {
+    this.open = undefined;
+    this.selection = undefined;
+    this.copy = undefined;
     this.tools = undefined;
     this.overwrite = [];
-    this.panel = { title: card?.name ?? ref, busy: t('Reading the package…') };
+    return ++this.panelId;
+  }
+
+  // --- Open extension --------------------------------------------------------
+
+  /** Shows an extension; with `action`, computes its plan at once. */
+  async openPackage(ref: string, action?: 'install' | 'update' | 'remove'): Promise<void> {
+    const card = this.card(ref);
+    // An installed extension of the catalog: its page has the description and the examples there.
+    const entry = this.directory.find((r) => catalogIdentity(r.source) === ref.toLowerCase());
+    const webUrl = card?.webUrl ?? entry?.webUrl;
+    const id = this.leave();
+    this.open = { ref, ...(webUrl ? { webUrl } : {}) };
+    this.panel = { title: card?.name ?? ref.replace(/@[^@]*$/, ''), busy: t('Reading the extension…') };
     this.post({ type: 'panel', state: this.panel });
     try {
       const [info, installed] = await Promise.all([
-        this.service.info(ref),
+        this.service.info(entry ? `${entry.name}@${entry.registry}` : ref),
         this.service.installed().catch(() => []),
       ]);
       if (id !== this.panelId) return;
@@ -169,79 +209,215 @@ export class Controller {
   }
 
   async updateAll(): Promise<void> {
-    ++this.panelId;
+    this.leave();
     this.open = { ref: ALL };
-    this.tools = undefined;
-    this.overwrite = [];
-    this.panel = { title: t('Update all packages') };
+    this.panel = { title: t('Update all extensions') };
     await this.start('update');
   }
 
+  // --- Several extensions at once ----------------------------------------------
+
+  private selected(): SelectionView | undefined {
+    if (!this.selection) return undefined;
+    const { mode, refs, ticks } = this.selection;
+    return mode === 'install'
+      ? selectionView(refs, this.directory, this.installedData, ticks)
+      : shareView(
+          this.installedData,
+          this.directory,
+          new Set([...ticks].filter(([, on]) => !on).map(([ref]) => ref)),
+        );
+  }
+
+  /** What a link of the site asks for: one extension, or several to install with one plan. */
+  async openLinked(refs: string[]): Promise<void> {
+    if (refs.length === 0) return;
+    if (refs.length === 1) return this.openPackage(refs[0]!);
+    const id = this.leave();
+    this.selection = { mode: 'install', refs, ticks: new Map() };
+    this.panel = { title: t('Extensions to install'), busy: t('Reading the catalog…') };
+    this.post({ type: 'panel', state: this.panel });
+    await this.readDirectory(id);
+  }
+
+  /** Shows the selection once the whole catalog and the installed extensions are known. */
+  private async readDirectory(id: number): Promise<void> {
+    try {
+      const [found, installed] = await Promise.all([
+        this.service.search(''),
+        this.service.installed().catch(() => []),
+      ]);
+      if (id !== this.panelId) return;
+      this.directory = found.results;
+      this.installedData = installed;
+      this.setPanel({ busy: undefined, selection: this.selected() });
+    } catch (e) {
+      if (id === this.panelId) this.fail(e);
+    }
+  }
+
+  /** The installed extensions, as a link that installs them somewhere else. */
+  async share(): Promise<void> {
+    const id = this.leave();
+    this.selection = { mode: 'share', refs: [], ticks: new Map() };
+    this.panel = { title: t('Share my extensions'), busy: t('Reading the catalog…') };
+    this.post({ type: 'panel', state: this.panel });
+    await this.readDirectory(id);
+  }
+
+  // --- Copy of skills between tools --------------------------------------------
+
+  async copySkills(): Promise<void> {
+    const id = this.leave();
+    this.panel = { title: t('Copy skills to another tool'), busy: t('Looking for your skills…') };
+    this.post({ type: 'panel', state: this.panel });
+    await this.readSkills(id);
+  }
+
+  private async readSkills(id: number): Promise<void> {
+    try {
+      const data = await this.service.skills();
+      if (id !== this.panelId) return;
+      this.copy = { ...(this.copy ?? { unticked: new Set<string>() }), data };
+      this.setPanel({ busy: undefined, ...this.copyState() });
+    } catch (e) {
+      if (id === this.panelId) this.fail(e);
+    }
+  }
+
+  private copyState(): Partial<PanelState> {
+    const copy = this.copy && copyView(this.copy.data, this.copy);
+    return copy
+      ? { copy }
+      : { copy: undefined, error: t('No skill was found in the folders of your tools.') };
+  }
+
+  /** The user ticks or unticks a line; a plan already shown no longer matches the choice. */
+  private toggle(ref: string): void {
+    if (this.selection) {
+      const item = this.panel?.selection?.items.find((i) => i.ref === ref);
+      if (!item || (item.note && !item.checked)) return;
+      this.selection.ticks.set(ref, !item.checked);
+      this.setPanel({ selection: this.selected(), plan: undefined, done: undefined });
+    } else if (this.copy) {
+      if (!this.copy.unticked.delete(ref)) this.copy.unticked.add(ref);
+      this.setPanel({ ...this.copyState(), plan: undefined, done: undefined });
+    }
+  }
+
+  private copySource(): CopySource | undefined {
+    const copy = this.panel?.copy;
+    if (!copy) return undefined;
+    const skills = copy.items.filter((i) => i.checked).map((i) => i.name);
+    return copy.to.length > 0 && skills.length > 0 ? { from: copy.from, to: copy.to, skills } : undefined;
+  }
+
+  // --- Plan ----------------------------------------------------------------
+
+  private fail(e: unknown): void {
+    this.setPanel({ busy: undefined, error: e instanceof Error ? e.message : String(e) });
+  }
+
   private packages(): string[] {
+    if (this.selection) return this.panel?.selection?.items.filter((i) => i.checked).map((i) => i.ref) ?? [];
     return !this.open || this.open.ref === ALL ? [] : [this.open.ref];
   }
 
-  async start(action: 'install' | 'update' | 'remove', tools?: ToolId[]): Promise<void> {
+  /** What the plan is about: the open extension, or what is ticked. */
+  private names(): string[] {
+    if (this.panel?.pkg) return [this.panel.pkg.name];
+    const items = this.panel?.selection?.items ?? this.panel?.copy?.items ?? [];
+    return items.filter((i) => i.checked).map((i) => i.name);
+  }
+
+  async start(action: Action, tools?: ToolId[]): Promise<void> {
     if (!this.panel) return;
     const id = this.panelId;
+    const source = this.copySource();
+    if (action === 'copy' ? !source : this.selection && this.packages().length === 0) return;
     this.kind = action === 'install' ? 'add' : action;
     if (tools) this.tools = tools;
     this.setPanel({
-      busy: t('Computing the plan of {0}…', [this.panel.title]),
+      busy: t('Looking at what will change…'),
       error: undefined,
       done: undefined,
       chooseTools: undefined,
     });
     try {
-      const plan = await this.service.plan(this.kind, this.packages(), this.tools, this.overwrite);
+      const plan =
+        this.kind === 'copy'
+          ? await this.service.planCopy(source!, this.overwrite)
+          : await this.service.plan(this.kind, this.packages(), this.tools, this.overwrite);
       if (id !== this.panelId) return;
-      this.setPanel({ busy: undefined, plan: planView(this.kind, plan) });
+      this.setPanel({
+        busy: undefined,
+        plan: planView(this.kind, plan, { installed: this.installedData, names: this.names() }),
+      });
     } catch (e) {
       if (id !== this.panelId) return;
       if (e instanceof UserError && e.code === 'NO_TARGET')
         this.setPanel({ busy: undefined, chooseTools: true, plan: undefined });
-      else this.setPanel({ busy: undefined, error: e instanceof Error ? e.message : String(e) });
+      else this.fail(e);
     }
+  }
+
+  /** What to tell once a plan is applied: what is ready, and what to do now. */
+  private doneMessage(names: string[]): string {
+    const one = names.length === 1 ? names[0]! : this.panel?.title;
+    if (this.kind === 'remove') return t('{0} is removed.', [one ?? '']);
+    const ready =
+      this.kind === 'update'
+        ? this.open?.ref === ALL
+          ? t('Your extensions are up to date.')
+          : t('{0} is up to date.', [one ?? ''])
+        : this.kind === 'copy'
+          ? plural(names.length, '{0} skill copied.|{0} skills copied.')
+          : names.length === 1
+            ? t('{0} is installed.', [one ?? ''])
+            : plural(names.length, '{0} extension installed.|{0} extensions installed.');
+    return `${ready} ${t('Open a new conversation with your assistant to use it.')}`;
   }
 
   private async apply(planHash: string): Promise<void> {
     const panel = this.panel;
     if (!panel?.plan || panel.plan.planHash !== planHash || panel.plan.scan.blocked) return;
     const id = this.panelId;
-    this.setPanel({ busy: t('{0}…', [panel.title]) });
+    const source = this.copySource();
+    if (this.kind === 'copy' && !source) return;
+    const names = this.names();
+    this.setPanel({ busy: t('Working…') });
     try {
-      const done = await this.service.apply(this.kind, this.packages(), planHash, this.tools, this.overwrite);
+      const done =
+        this.kind === 'copy'
+          ? await this.service.applyCopy(source!, planHash, this.overwrite)
+          : await this.service.apply(this.kind, this.packages(), planHash, this.tools, this.overwrite);
       this.overwrite = [];
-      if (id === this.panelId) {
-        const message = t('{0} file(s) written, {1} removed.', [
-          done.result?.written.length ?? 0,
-          done.result?.removed.length ?? 0,
-        ]);
+      if (id === this.panelId)
         this.setPanel({
           busy: undefined,
           plan: undefined,
-          done: message,
+          done: this.doneMessage(names),
           ...(panel.pkg ? { pkg: { ...panel.pkg, installed: this.kind !== 'remove' } } : {}),
         });
-      }
       // Shown once by ahub: what install counts send, with a way to turn them off at once.
       for (const notice of done.notices) {
         const choice = await this.ui.notify(notice, [t('OK'), t('Turn off')]);
         if (choice === 1) await this.service.setInstallCount(false).catch(() => undefined);
       }
       await this.load();
+      if (id !== this.panelId) return;
+      if (this.selection) this.setPanel({ selection: this.selected() });
+      if (this.copy) await this.readSkills(id);
     } catch (e) {
-      if (id === this.panelId)
-        this.setPanel({ busy: undefined, error: e instanceof Error ? e.message : String(e) });
+      if (id === this.panelId) this.fail(e);
     }
   }
 
-  // --- Where packages go -------------------------------------------------------
+  // --- Where extensions go -----------------------------------------------------
 
   private async changePlace(): Promise<void> {
-    ++this.panelId;
+    this.leave();
     this.panel = null;
-    this.open = undefined;
     this.post({ type: 'context', state: this.context() });
     this.post({ type: 'panel', state: null });
     await this.load();
@@ -249,7 +425,7 @@ export class Controller {
 
   // --- Messages of the window ------------------------------------------------
 
-  /** Looks once for Git, needed to install packages. */
+  /** Looks once for Git, needed to install extensions. */
   async checkGit(): Promise<void> {
     this.gitMissing = !(await this.ui.hasGit());
   }
@@ -306,13 +482,39 @@ export class Controller {
         await this.updateAll();
         return;
       case 'close':
-        ++this.panelId;
+        this.leave();
         this.panel = null;
-        this.open = undefined;
         this.post({ type: 'panel', state: null });
         return;
       case 'openWeb':
         if (/^https:\/\//.test(m.url)) this.ui.openExternal(m.url);
+        return;
+      case 'toggle':
+        this.toggle(m.ref);
+        return;
+      case 'share':
+        await this.share();
+        return;
+      case 'copyLink': {
+        const url = this.panel?.selection?.url;
+        if (!url) return;
+        this.ui.copyText(url);
+        this.setPanel({ done: t('Link copied. Whoever opens it can read the list and install it.') });
+        return;
+      }
+      case 'copyExample': {
+        const example = this.panel?.pkg?.examples[m.index];
+        if (example) this.ui.copyText(example);
+        return;
+      }
+      case 'copySkills':
+        await this.copySkills();
+        return;
+      case 'copyTools':
+        if (!this.copy) return;
+        if (m.from !== this.panel?.copy?.from) this.copy.unticked.clear();
+        this.copy = { ...this.copy, from: m.from, to: m.to };
+        this.setPanel({ ...this.copyState(), plan: undefined, done: undefined });
         return;
       case 'plan':
         await this.start(m.action, m.tools);

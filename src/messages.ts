@@ -19,6 +19,7 @@ const TOOLS = new Set([
   'zcode',
 ]);
 const ACTIONS = new Set(['install', 'update', 'remove']);
+const PLANS = new Set([...ACTIONS, 'copy']);
 const TABS = new Set(['catalog', 'installed', 'updates']);
 const SIMPLE = new Set([
   'ready',
@@ -30,11 +31,14 @@ const SIMPLE = new Set([
   'refresh',
   'overwrite',
   'cancel',
+  'share',
+  'copyLink',
+  'copySkills',
 ]);
 
 const text = (v: unknown, max = 2000): v is string => typeof v === 'string' && v.length <= max;
 const tools = (v: unknown): boolean =>
-  Array.isArray(v) && v.length <= 5 && v.every((x) => TOOLS.has(x as string));
+  Array.isArray(v) && v.length <= TOOLS.size && v.every((x) => TOOLS.has(x as string));
 
 /**
  * Checks a message of the window before the main process acts on it: a known type, with fields of
@@ -58,10 +62,16 @@ export function isMessage(raw: unknown): raw is FromWebview {
       return text(m.ref, 500);
     case 'act':
       return text(m.ref, 500) && ACTIONS.has(m.action as string);
+    case 'toggle':
+      return text(m.ref, 500);
+    case 'copyExample':
+      return Number.isInteger(m.index) && (m.index as number) >= 0;
+    case 'copyTools':
+      return TOOLS.has(m.from as string) && tools(m.to);
     case 'openWeb':
       return text(m.url, 2000);
     case 'plan':
-      return ACTIONS.has(m.action as string) && (m.tools === undefined || tools(m.tools));
+      return PLANS.has(m.action as string) && (m.tools === undefined || tools(m.tools));
     case 'apply':
       return text(m.planHash, 200);
     default:
