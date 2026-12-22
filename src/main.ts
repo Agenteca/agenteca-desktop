@@ -43,11 +43,8 @@ const screenshot = process.argv
   ?.replace(/^--screenshot=?/, '');
 
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true } }]);
-if (!app.requestSingleInstanceLock()) app.quit();
-// Links `agenteca://open?package=…` of the catalog site open the page of a package in the app.
-if (process.defaultApp && process.argv[1])
-  app.setAsDefaultProtocolClient(LINK_SCHEME, process.execPath, [path.resolve(process.argv[1])]);
-else app.setAsDefaultProtocolClient(LINK_SCHEME);
+// Asking for the lock hands the arguments of this launch to the app already running, if there is one.
+const firstInstance = app.requestSingleInstanceLock();
 Menu.setApplicationMenu(null);
 
 let win: BrowserWindow | undefined;
@@ -263,8 +260,21 @@ async function takeScreenshot(controller: Controller, file: string): Promise<voi
   app.quit();
 }
 
-app.on('window-all-closed', () => app.quit());
-main().catch((e: unknown) => {
-  dialog.showErrorBox('Agenteca', e instanceof Error ? (e.stack ?? e.message) : String(e));
-  app.exit(1);
-});
+/** Links `agenteca://open?package=…` of the catalog site open the page of a package in the app. */
+function registerLinks(): void {
+  if (process.defaultApp && process.argv[1])
+    app.setAsDefaultProtocolClient(LINK_SCHEME, process.execPath, [path.resolve(process.argv[1])]);
+  else app.setAsDefaultProtocolClient(LINK_SCHEME);
+}
+
+if (firstInstance) {
+  registerLinks();
+  app.on('window-all-closed', () => app.quit());
+  main().catch((e: unknown) => {
+    dialog.showErrorBox('Agenteca', e instanceof Error ? (e.stack ?? e.message) : String(e));
+    app.exit(1);
+  });
+} else {
+  // `quit` before the app is ready does nothing: without `exit`, a second launch would stay hidden.
+  app.exit(0);
+}

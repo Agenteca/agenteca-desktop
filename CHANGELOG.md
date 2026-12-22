@@ -2,9 +2,19 @@
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-22
+
 ### Added
 
 - Links `agenteca://open?package=<name>@<catalog>` from the catalog site open the page of that package in the app, whether it is running or not. The link only shows the package: installing still goes through the plan and the user's agreement. The installers register the link (Windows, `.deb`, Microsoft Store package).
+
+### Changed
+
+- The included `ahub` is 0.5.2: agents and commands reach DeepSeek Harness, TRAE and Kimi Code as skills when the tool has no folder for them.
+
+### Fixed
+
+- Launching the app while it is already running no longer leaves a hidden process behind: the second launch shows the window of the first, then ends.
 
 ## [0.4.1] - 2026-12-21
 
