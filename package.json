@@ -122,7 +122,15 @@
         "useDestructiveMode": true,
         "plugs": []
       }
-    }
+    },
+    "protocols": [
+      {
+        "name": "Agenteca",
+        "schemes": [
+          "agenteca"
+        ]
+      }
+    ]
   },
   "devDependencies": {
     "@agenteca/cli": "^0.5.1",

@@ -16,6 +16,7 @@ import {
 } from 'electron';
 import { AppImageUpdater, NsisUpdater } from 'electron-updater';
 import { Controller } from './controller';
+import { LINK_SCHEME, packageFromArgs } from './deeplink';
 import { ahubLanguage, t, useLanguage } from './l10n';
 import { isMessage } from './messages';
 import type { Boot, ToolId, ToWebview } from './protocol';
@@ -43,6 +44,10 @@ const screenshot = process.argv
 
 protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true } }]);
 if (!app.requestSingleInstanceLock()) app.quit();
+// Links `agenteca://open?package=…` of the catalog site open the page of a package in the app.
+if (process.defaultApp && process.argv[1])
+  app.setAsDefaultProtocolClient(LINK_SCHEME, process.execPath, [path.resolve(process.argv[1])]);
+else app.setAsDefaultProtocolClient(LINK_SCHEME);
 Menu.setApplicationMenu(null);
 
 let win: BrowserWindow | undefined;
@@ -171,11 +176,16 @@ async function main(): Promise<void> {
   win.on('closed', () => {
     win = undefined;
   });
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, args) => {
     if (win?.isMinimized()) win.restore();
     win?.focus();
+    // A link of the site opened while the app runs: its package is shown, nothing is installed.
+    const ref = packageFromArgs(args);
+    if (ref) void controller.receive({ type: 'open', ref });
   });
   await win.loadURL(`${SCHEME}://${HOST}/index.html`);
+  const linked = packageFromArgs(process.argv);
+  if (linked) void controller.receive({ type: 'open', ref: linked });
 
   if (screenshot !== undefined) await takeScreenshot(controller, screenshot || 'screenshot.png');
   else setTimeout(() => void checkForUpdate(settings), 5000);

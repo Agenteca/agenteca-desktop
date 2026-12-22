@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Links `agenteca://open?package=<name>@<catalog>` from the catalog site open the page of that package in the app, whether it is running or not. The link only shows the package: installing still goes through the plan and the user's agreement. The installers register the link (Windows, `.deb`, Microsoft Store package).
+
 ## [0.4.1] - 2026-12-21
 
 ### Fixed
