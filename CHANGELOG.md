@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
 ### Added
 
 - Several extensions at once: a link of the catalog site with several extensions (a selection somebody shared) opens them in the app, ticked; you untick what you do not want, then approve one plan. **Share my extensions**, in My extensions, makes such a link of what is installed; it names what it leaves out (what is not in the catalog).
@@ -14,6 +16,7 @@
 - "Package" is now "extension" everywhere, like on the catalog site, and "hook" is "automation".
 - The plan starts with a few plain sentences; the list of every file is one click below. What an installed extension already runs is no longer listed again as if it were new.
 - Extensions already installed show the description of the catalog, in your language.
+- `ahub` 0.6.0.
 
 ### Fixed
 
