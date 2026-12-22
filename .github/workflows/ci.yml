@@ -31,7 +31,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             script: package:linux
           - os: windows-latest
             script: package:windows
@@ -43,6 +43,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      # As in release.yml: the snap is built on the runner itself (Ubuntu 24.04, the base core24).
+      - name: Snapcraft
+        if: runner.os == 'Linux'
+        run: sudo snap install snapcraft --classic
       - name: Package
         run: npm run ${{ matrix.script }}
       # The packaged app opens, shows the catalog read through its own ahub, and saves an image.
