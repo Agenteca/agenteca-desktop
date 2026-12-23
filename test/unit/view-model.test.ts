@@ -16,6 +16,7 @@ import {
   planView,
   selectionView,
   shareView,
+  titlesOf,
   updateCards,
   usageLabel,
   usages,
@@ -57,9 +58,19 @@ const installed = [
 describe('cards of the sidebar', () => {
   it('shows direct packages only, with a reference ahub understands', () => {
     const catalog = [
-      { name: 'demo', registry: 'agenteca', source: 'Acme/demo#v1.0.0', description: 'A demo' },
+      {
+        name: 'demo',
+        title: 'Try things out',
+        registry: 'agenteca',
+        source: 'Acme/demo#v1.0.0',
+        description: 'A demo',
+      },
     ];
-    expect(installedCards(installed, catalog as SearchResultData[])[0]!.description).toBe('A demo');
+    expect(installedCards(installed, catalog as SearchResultData[])[0]).toMatchObject({
+      name: 'demo',
+      title: 'Try things out',
+      description: 'A demo',
+    });
     expect(installedCards(installed)).toEqual([
       {
         ref: 'github.com/acme/demo',
@@ -84,6 +95,7 @@ describe('cards of the sidebar', () => {
     const results = [
       {
         name: 'demo',
+        title: 'Try things out',
         registry: 'agenteca',
         source: 'acme/demo',
         version: '1.1.0',
@@ -93,12 +105,20 @@ describe('cards of the sidebar', () => {
         rating: { average: 4.5, count: 12 },
         installs: 99,
       },
-      { name: 'new', registry: 'team', source: 'acme/new', description: 'New one', stars: 0 },
+      {
+        name: 'new',
+        registry: 'team',
+        source: 'acme/new',
+        version: 'main',
+        description: 'New one',
+        stars: 0,
+      },
     ] as SearchResultData[];
     expect(catalogCards(results, installed)).toEqual([
       {
         ref: 'demo@agenteca',
         name: 'demo',
+        title: 'Try things out',
         description: 'No description.',
         meta: '1.1.0',
         tools: ['claude'],
@@ -233,8 +253,20 @@ describe('package panel', () => {
       planHash: 'f'.repeat(64),
       targets: ['claude'],
       packages: [
-        { name: 'demo', change: 'added', direct: true, contents: { scripts: [] } },
-        { name: 'helper', change: 'added', direct: false, contents: { scripts: ['x.py'] } },
+        {
+          identity: 'github.com/acme/demo',
+          name: 'demo',
+          change: 'added',
+          direct: true,
+          contents: { scripts: [] },
+        },
+        {
+          identity: 'github.com/acme/helper',
+          name: 'helper',
+          change: 'added',
+          direct: false,
+          contents: { scripts: ['x.py'] },
+        },
       ],
       removedPackages: [],
       files: [
@@ -262,7 +294,7 @@ describe('package panel', () => {
         { path: '.mcp.json', reason: 'merge' },
       ],
     } as unknown as ChangeData;
-    const view = planView('add', plan, { names: ['demo'] });
+    const view = planView('add', plan, { asked: [{ name: 'demo' }] });
     expect(view.summary.map((l) => l.detail ?? l.text)).toEqual([
       'With what it needs to work: helper.',
       'Writes 3 files in the folders of these tools.',
@@ -271,6 +303,17 @@ describe('package panel', () => {
       'It looks for hidden text, downloads run as code and attempts to get around your instructions.',
     ]);
     expect(view.summary[0]!.text).toBe('Adds demo to Claude Code.');
+    // The clear names of the catalog, when it has some.
+    const clear = planView('add', plan, {
+      asked: [{ name: 'demo', title: 'Try things out' }],
+      titleOf: titlesOf([
+        { name: 'helper', title: 'Help others', registry: 'agenteca', source: 'acme/helper#v1' },
+      ]),
+    });
+    expect(clear.summary[0]).toMatchObject({
+      text: 'Adds “Try things out” to Claude Code.',
+      detail: 'With what it needs to work: “Help others”.',
+    });
     expect(view).toMatchObject({
       write: [
         { path: 'a', action: 'create' },
@@ -379,6 +422,7 @@ describe('several extensions at once', () => {
     },
     {
       name: 'pdf',
+      title: 'Read and fill PDF files',
       registry: 'agenteca',
       source: 'a/skills/pdf',
       description: 'PDF files',
@@ -402,7 +446,13 @@ describe('several extensions at once', () => {
         checked: false,
         note: 'Already installed',
       },
-      { ref: 'pdf@agenteca', name: 'pdf', description: 'PDF files', checked: true },
+      {
+        ref: 'pdf@agenteca',
+        name: 'pdf',
+        title: 'Read and fill PDF files',
+        description: 'PDF files',
+        checked: true,
+      },
       { ref: 'gone@agenteca', name: 'gone', description: '', checked: false, note: 'Not in your catalogs' },
     ]);
     const unticked = selectionView(['pdf@agenteca'], catalog, [], new Map([['pdf@agenteca', false]]));

@@ -11,6 +11,7 @@ import type {
   ToWebview,
 } from './protocol';
 import { type AhubService, type ChangeKind, type CopySource, UserError } from './service';
+import { type Asked, called } from './plain';
 import type { Settings } from './settings';
 import {
   catalogCards,
@@ -21,6 +22,7 @@ import {
   planView,
   selectionView,
   shareView,
+  titlesOf,
   updateCards,
   usages,
 } from './view-model';
@@ -151,7 +153,7 @@ export class Controller {
       loading: false,
       error,
       installed: installedCards(installed, this.directory),
-      updates: updateCards(outdated),
+      updates: updateCards(outdated, this.directory),
       catalog: [],
       warnings: found?.failures.map((f) => `${f.registry}: ${f.message}`) ?? [],
     };
@@ -186,7 +188,10 @@ export class Controller {
     const webUrl = card?.webUrl ?? entry?.webUrl;
     const id = this.leave();
     this.open = { ref, ...(webUrl ? { webUrl } : {}) };
-    this.panel = { title: card?.name ?? ref.replace(/@[^@]*$/, ''), busy: t('Reading the extension…') };
+    this.panel = {
+      title: card?.title ?? card?.name ?? ref.replace(/@[^@]*$/, ''),
+      busy: t('Reading the extension…'),
+    };
     this.post({ type: 'panel', state: this.panel });
     try {
       const [info, installed] = await Promise.all([
@@ -324,10 +329,11 @@ export class Controller {
   }
 
   /** What the plan is about: the open extension, or what is ticked. */
-  private names(): string[] {
-    if (this.panel?.pkg) return [this.panel.pkg.name];
-    const items = this.panel?.selection?.items ?? this.panel?.copy?.items ?? [];
-    return items.filter((i) => i.checked).map((i) => i.name);
+  private asked(): Asked[] {
+    if (this.panel?.pkg) return [this.panel.pkg];
+    const items: Array<Asked & { checked: boolean }> =
+      this.panel?.selection?.items ?? this.panel?.copy?.items ?? [];
+    return items.filter((i) => i.checked);
   }
 
   async start(action: Action, tools?: ToolId[]): Promise<void> {
@@ -351,7 +357,11 @@ export class Controller {
       if (id !== this.panelId) return;
       this.setPanel({
         busy: undefined,
-        plan: planView(this.kind, plan, { installed: this.installedData, names: this.names() }),
+        plan: planView(this.kind, plan, {
+          installed: this.installedData,
+          asked: this.asked(),
+          titleOf: titlesOf(this.directory),
+        }),
       });
     } catch (e) {
       if (id !== this.panelId) return;
@@ -362,8 +372,8 @@ export class Controller {
   }
 
   /** What to tell once a plan is applied: what is ready, and what to do now. */
-  private doneMessage(names: string[]): string {
-    const one = names.length === 1 ? names[0]! : this.panel?.title;
+  private doneMessage(asked: Asked[]): string {
+    const one = asked.length === 1 ? called(asked[0]!) : this.panel?.title;
     if (this.kind === 'remove') return t('{0} is removed.', [one ?? '']);
     const ready =
       this.kind === 'update'
@@ -371,10 +381,10 @@ export class Controller {
           ? t('Your extensions are up to date.')
           : t('{0} is up to date.', [one ?? ''])
         : this.kind === 'copy'
-          ? plural(names.length, '{0} skill copied.|{0} skills copied.')
-          : names.length === 1
+          ? plural(asked.length, '{0} skill copied.|{0} skills copied.')
+          : asked.length === 1
             ? t('{0} is installed.', [one ?? ''])
-            : plural(names.length, '{0} extension installed.|{0} extensions installed.');
+            : plural(asked.length, '{0} extension installed.|{0} extensions installed.');
     return `${ready} ${t('Open a new conversation with your assistant to use it.')}`;
   }
 
@@ -384,7 +394,7 @@ export class Controller {
     const id = this.panelId;
     const source = this.copySource();
     if (this.kind === 'copy' && !source) return;
-    const names = this.names();
+    const asked = this.asked();
     this.setPanel({ busy: t('Working…') });
     try {
       const done =
@@ -396,7 +406,7 @@ export class Controller {
         this.setPanel({
           busy: undefined,
           plan: undefined,
-          done: this.doneMessage(names),
+          done: this.doneMessage(asked),
           ...(panel.pkg ? { pkg: { ...panel.pkg, installed: this.kind !== 'remove' } } : {}),
         });
       // Shown once by ahub: what install counts send, with a way to turn them off at once.

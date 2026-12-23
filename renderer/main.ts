@@ -217,13 +217,13 @@ function cardItem(card: Card): HTMLElement {
       h(
         'span',
         { class: 'body' },
-        h('b', {}, card.name),
+        h('b', {}, card.title ?? card.name),
         h('span', { class: 'desc' }, card.description),
         h(
           'span',
           { class: 'meta' },
           card.tools.length > 0 && dots(card.tools),
-          card.meta,
+          [card.title && card.name, card.meta].filter(Boolean).join(' · '),
           ...popularity(card),
         ),
       ),
@@ -454,7 +454,7 @@ function changesList(changes: PlanView['changes']): HTMLElement[] {
     h(
       'section',
       { class: 'change' },
-      h('h3', {}, c.name, c.versions ? h('span', { class: 'muted' }, c.versions) : null),
+      h('h3', {}, c.title ?? c.name, c.versions ? h('span', { class: 'muted' }, c.versions) : null),
       lineList(c.lines),
       c.url
         ? h(
@@ -564,7 +564,14 @@ function planBlock(plan: PlanView, redraw: () => void): HTMLElement {
 
 /** Lines to tick: extensions of a selection, or skills to copy. */
 function tickList(
-  items: Array<{ ref: string; name: string; description: string; checked: boolean; note?: string }>,
+  items: Array<{
+    ref: string;
+    name: string;
+    title?: string;
+    description: string;
+    checked: boolean;
+    note?: string;
+  }>,
 ): HTMLElement {
   return h(
     'ul',
@@ -587,7 +594,7 @@ function tickList(
           h(
             'span',
             { class: 'body' },
-            h('b', {}, item.name),
+            h('b', {}, item.title ?? item.name),
             item.description ? h('span', { class: 'desc' }, item.description) : null,
             item.note ? h('span', { class: 'note' }, item.note) : null,
           ),
@@ -891,8 +898,16 @@ function renderPanel(state: PanelState): void {
         h(
           'div',
           {},
-          h('h1', {}, pkg.name),
-          pkg.version ? h('p', { class: 'muted' }, format(s.version, pkg.version)) : null,
+          h('h1', {}, pkg.title ?? pkg.name),
+          pkg.title || pkg.version
+            ? h(
+                'p',
+                { class: 'muted' },
+                [pkg.title && pkg.name, pkg.version && format(s.version, pkg.version)]
+                  .filter(Boolean)
+                  .join(' · '),
+              )
+            : null,
           !state.plan &&
             !state.chooseTools &&
             h(

@@ -7,7 +7,16 @@ import type {
   SkillsData,
 } from '@agenteca/cli/client';
 import { plural, t } from './l10n';
-import { changesView, type Content, joinNames, planSummary, safetyLines, whatItAdds } from './plain';
+import {
+  type Asked,
+  changesView,
+  type Content,
+  joinNames,
+  planSummary,
+  safetyLines,
+  type TitleOf,
+  whatItAdds,
+} from './plain';
 import type { Card, CopyView, PackageView, PlanView, Run, SelectionView, ToolId, Usage } from './protocol';
 import { asTools, toolLabel, TOOLS } from './tools';
 
@@ -43,7 +52,15 @@ export function catalogIdentity(source: string): string {
 const byIdentity = (catalog: SearchResultData[]): Map<string, SearchResultData> =>
   new Map(catalog.map((r) => [catalogIdentity(r.source), r]));
 
-/** Installed extensions, with the description of the catalog when it lists them. */
+/** The clear names of the catalog, by identity of the extension. */
+export function titlesOf(catalog: SearchResultData[]): TitleOf {
+  const known = byIdentity(catalog);
+  return (identity) => known.get(identity.toLowerCase())?.title;
+}
+
+const titled = (title: string | undefined): { title?: string } => (title ? { title } : {});
+
+/** Installed extensions, with the name and the description of the catalog when it lists them. */
 export function installedCards(packages: InstalledPackageData[], catalog: SearchResultData[] = []): Card[] {
   const known = byIdentity(catalog);
   return packages
@@ -51,6 +68,7 @@ export function installedCards(packages: InstalledPackageData[], catalog: Search
     .map((p) => ({
       ref: installedRef(p),
       name: p.name,
+      ...titled(known.get(p.identity.toLowerCase())?.title),
       description:
         known.get(p.identity.toLowerCase())?.description ??
         plural(p.files.length + p.mergedFiles.length, '{0} file|{0} files'),
@@ -88,7 +106,13 @@ export function shareView(
     const ref = installedRef(p);
     const checked = !unticked.has(ref) && ids.length < SHARE_MAX;
     if (checked) ids.push(page[2]!);
-    items.push({ ref, name: p.name, description: entry.description ?? '', checked });
+    items.push({
+      ref,
+      name: p.name,
+      ...titled(entry.title),
+      description: entry.description ?? '',
+      checked,
+    });
   }
   return {
     mode: 'share',
@@ -123,6 +147,7 @@ export function selectionView(
       return {
         ref,
         name: card.name,
+        ...titled(card.title),
         description: card.description,
         checked: !there && (ticked.get(ref) ?? true),
         ...(there ? { note: t('Already installed') } : {}),
@@ -164,12 +189,14 @@ export function copyView(
   };
 }
 
-export function updateCards(packages: OutdatedPackageData[]): Card[] {
+export function updateCards(packages: OutdatedPackageData[], catalog: SearchResultData[] = []): Card[] {
+  const titleOf = titlesOf(catalog);
   return packages
     .filter((p) => p.outdated)
     .map((p) => ({
       ref: p.identity,
       name: p.name,
+      ...titled(titleOf(p.identity)),
       description: t('Latest version: {0}', [p.latest]),
       meta: `${p.current} → ${p.wanted}`,
       tools: [],
@@ -177,14 +204,18 @@ export function updateCards(packages: OutdatedPackageData[]): Card[] {
     }));
 }
 
+/** Version shown in the list: the name of a branch ("main") says nothing there. */
+const listedVersion = (version: string | undefined): string => (version && /\d/.test(version) ? version : '');
+
 /** Catalog results; a package already installed (same name) is marked as such. */
 export function catalogCards(results: SearchResultData[], installed: InstalledPackageData[]): Card[] {
   const names = new Set(installed.filter((p) => p.direct).map((p) => p.name));
   return results.map((r) => ({
     ref: `${r.name}@${r.registry}`,
     name: r.name,
+    ...titled(r.title),
     description: r.description ?? t('No description.'),
-    meta: r.version ?? '',
+    meta: listedVersion(r.version),
     tools: asTools(r.tools),
     ...(r.webUrl ? { webUrl: r.webUrl } : {}),
     ...(r.stars ? { stars: r.stars } : {}),
@@ -223,6 +254,7 @@ export function packageView(info: InfoData, ref: string, installed: boolean, web
   return {
     ref,
     name: info.name,
+    ...titled(info.title),
     ...(info.version ? { version: info.version } : {}),
     ...(info.description ? { description: info.description } : {}),
     ...(info.license ? { license: info.license } : {}),
@@ -273,15 +305,19 @@ function newRuns(plan: ChangeData): Run[] {
 export function planView(
   kind: PlanView['kind'],
   plan: ChangeData & { notes?: string[] },
-  /** What is installed now, and the names of what the user asked for. */
-  { installed = [], names = [] }: { installed?: InstalledPackageData[]; names?: string[] } = {},
+  /** What is installed now, what the user asked for, and the clear names of the catalog. */
+  {
+    installed = [],
+    asked = [],
+    titleOf,
+  }: { installed?: InstalledPackageData[]; asked?: Asked[]; titleOf?: TitleOf } = {},
 ): PlanView {
   const runs = newRuns(plan);
   return {
     kind,
     planHash: plan.planHash,
-    summary: planSummary(kind, plan, runs, names),
-    changes: kind === 'update' ? changesView(plan, installed) : [],
+    summary: planSummary(kind, plan, runs, asked, titleOf),
+    changes: kind === 'update' ? changesView(plan, installed, titleOf) : [],
     targets: plan.targets,
     write: plan.files
       .filter((f) => f.action !== 'unchanged')

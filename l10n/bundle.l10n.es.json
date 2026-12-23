@@ -204,5 +204,6 @@
   "{0} script|{0} scripts": "{0} script|{0} scripts",
   "{0} skill copied.|{0} skills copied.": "{0} habilidad copiada.|{0} habilidades copiadas.",
   "{0} skill|{0} skills": "{0} habilidad|{0} habilidades",
-  "{0} stars on GitHub": "{0} estrellas en GitHub"
+  "{0} stars on GitHub": "{0} estrellas en GitHub",
+  "“{0}”": "«{0}»"
 }

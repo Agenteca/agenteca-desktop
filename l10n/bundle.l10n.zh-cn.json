@@ -204,5 +204,6 @@
   "{0} script|{0} scripts": "{0} 个脚本",
   "{0} skill copied.|{0} skills copied.": "已复制 {0} 个技能。",
   "{0} skill|{0} skills": "{0} 个技能",
-  "{0} stars on GitHub": "GitHub 上 {0} 颗星"
+  "{0} stars on GitHub": "GitHub 上 {0} 颗星",
+  "“{0}”": "“{0}”"
 }

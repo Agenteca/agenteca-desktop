@@ -25,6 +25,8 @@ export interface Card {
   /** Reference passed to ahub (identity, name@registry…). */
   ref: string;
   name: string;
+  /** What it does in a few words, from its catalog: shown first, `name` stays in small print. */
+  title?: string;
   description: string;
   /** Short line under the name: version, tools or "1.0.0 → 1.1.0". */
   meta: string;
@@ -86,6 +88,8 @@ export interface Run {
 export interface PackageView {
   ref: string;
   name: string;
+  /** What it does in a few words, from its catalog: shown first, `name` stays in small print. */
+  title?: string;
   version?: string;
   description?: string;
   license?: string;
@@ -112,6 +116,7 @@ export interface PackageView {
 /** What an update changes in an extension, in plain sentences. */
 export interface ChangeView {
   name: string;
+  title?: string;
   /** "v1.0.0 → v1.1.0", when both versions have a name. */
   versions?: string;
   lines: Line[];
@@ -148,6 +153,7 @@ export interface SelectionView {
   items: Array<{
     ref: string;
     name: string;
+    title?: string;
     description: string;
     checked: boolean;
     /** Why it cannot be ticked: already installed, not in the catalog. */

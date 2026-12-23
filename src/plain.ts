@@ -24,6 +24,18 @@ function someNames(names: readonly string[], max = 5): string {
   return more > 0 ? `${names.slice(0, max).join(', ')} (+${more})` : names.join(', ');
 }
 
+/** What the user asked to add, copy or remove, with its clear name when its catalog has one. */
+export interface Asked {
+  name: string;
+  title?: string | undefined;
+}
+
+/** The clear name of an installed or planned extension, by its identity. */
+export type TitleOf = (identity: string) => string | undefined;
+
+/** How a sentence calls an extension: its clear name in quotation marks, else its technical name. */
+export const called = (x: Asked): string => (x.title ? t('“{0}”', [x.title]) : x.name);
+
 /** What an extension contains, with what it starts and connects to already counted. */
 export interface Content {
   skills: string[];
@@ -172,10 +184,16 @@ export function planSummary(
   plan: ChangeData & { notes?: string[] },
   runs: readonly Run[],
   /** What the user asked to add, copy or remove. */
-  names: readonly string[],
+  wanted: readonly Asked[],
+  titleOf: TitleOf = () => undefined,
 ): Line[] {
-  const asked = plan.packages.filter((p) => p.change !== 'unchanged' || names.includes(p.name));
-  const needed = asked.filter((p) => !p.direct && p.change === 'added').map((p) => p.name);
+  const names = wanted.map(called);
+  const asked = plan.packages.filter(
+    (p) => p.change !== 'unchanged' || wanted.some((w) => w.name === p.name),
+  );
+  const needed = asked
+    .filter((p) => !p.direct && p.change === 'added')
+    .map((p) => called({ name: p.name, title: titleOf(p.identity) }));
   const lines: Line[] = [];
   if (kind === 'add')
     lines.push({
@@ -328,7 +346,11 @@ function changeLines(changes: NonNullable<PlannedPackage['changes']>): Line[] {
 }
 
 /** What an update changes, extension by extension; what runs or connects comes first. */
-export function changesView(plan: ChangeData, installed: InstalledPackageData[]): ChangeView[] {
+export function changesView(
+  plan: ChangeData,
+  installed: InstalledPackageData[],
+  titleOf: TitleOf = () => undefined,
+): ChangeView[] {
   const label = (p: { resolvedTag?: string; version?: string; commit?: string }) =>
     p.resolvedTag ?? p.version ?? p.commit?.slice(0, 7);
   return plan.packages
@@ -336,8 +358,10 @@ export function changesView(plan: ChangeData, installed: InstalledPackageData[])
     .map((p) => {
       const before = installed.find((i) => i.identity === p.identity);
       const versions = [before && label(before), label(p)];
+      const title = titleOf(p.identity);
       return {
         name: p.name,
+        ...(title ? { title } : {}),
         ...(versions[0] && versions[1] && versions[0] !== versions[1]
           ? { versions: versions.join(' → ') }
           : {}),
