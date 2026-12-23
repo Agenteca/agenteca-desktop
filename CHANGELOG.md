@@ -2,9 +2,12 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
 ### Changed
 
 - Extensions are shown by what they do (« Create and edit Word documents »), in your language, as on the catalog site; their technical name (`docx`) stays in small print. The plan and the messages use these names too.
+- `ahub` 0.7.0.
 
 ## [0.5.0] - 2026-12-22
 
