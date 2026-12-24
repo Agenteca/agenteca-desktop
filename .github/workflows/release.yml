@@ -111,6 +111,7 @@ jobs:
           name: store-Linux
           path: store
       - name: Upload to the Snap Store
+        shell: bash # with pipefail
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         run: |
@@ -119,7 +120,11 @@ jobs:
             exit 0
           fi
           sudo snap install snapcraft --classic
-          snapcraft upload --release=stable store/*.snap
+          # Until the store has reviewed the first snap, it refuses the next ones: expected, not a failure.
+          if ! snapcraft upload --release=stable store/*.snap 2>&1 | tee upload.log; then
+            grep -q 'previous upload(s) to complete their review' upload.log || exit 1
+            echo '::warning::The Snap Store is still reviewing a previous upload: this version was not sent.'
+          fi
 
   release:
     needs: package

@@ -19,4 +19,8 @@ export default tseslint.config(
   },
   { files: ['test/**'], rules: { '@typescript-eslint/no-explicit-any': 'off' } },
   { files: ['**/*.mjs'], languageOptions: { globals: { process: 'readonly', console: 'readonly' } } },
+  {
+    files: ['scripts/*.mjs'],
+    languageOptions: { globals: { setTimeout: false, fetch: false, WebSocket: false, Buffer: false } },
+  },
 );
