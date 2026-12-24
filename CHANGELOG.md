@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: the links of the catalog site open the app as soon as it is installed, without a first launch, and they are removed with it.
+
 ## [0.8.3] - 2026-12-24
 
 ### Fixed

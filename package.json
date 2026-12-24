@@ -27,7 +27,7 @@
     "build": "node esbuild.mjs",
     "start": "npm run build && electron .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p renderer/tsconfig.json --noEmit",
-    "lint": "eslint src test renderer",
+    "lint": "eslint src test renderer scripts",
     "format": "prettier --write .",
     "test": "vitest run",
     "screenshot": "npm run build && electron . --screenshot",
