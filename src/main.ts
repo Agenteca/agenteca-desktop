@@ -254,7 +254,11 @@ async function takeScreenshot(controller: Controller, file: string): Promise<voi
     if (open.startsWith(`${LINK_SCHEME}:`)) await controller.openLinked(packagesFromLink(open));
     else if (open === 'share') await controller.receive({ type: 'share' });
     else if (open === 'copy') await controller.receive({ type: 'copySkills' });
-    else if (open === 'updates') {
+    else if (open === 'packs') await controller.receive({ type: 'tab', tab: 'packs' });
+    else if (open.startsWith('pack:')) {
+      await controller.receive({ type: 'tab', tab: 'packs' });
+      await controller.receive({ type: 'openPack', ref: open.slice(5) });
+    } else if (open === 'updates') {
       await controller.receive({ type: 'tab', tab: 'updates' });
       await controller.receive({ type: 'updateAll' });
     } else await controller.receive({ type: 'open', ref: open });

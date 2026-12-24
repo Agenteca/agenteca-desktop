@@ -296,6 +296,16 @@ body {
   padding-left: 18px;
   overflow-wrap: anywhere;
 }
+.findings li {
+  margin-top: 8px;
+}
+.findings .where {
+  display: block;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
 
 /* --- Plan ------------------------------------------------------------------------ */
 

@@ -49,8 +49,19 @@ export interface Usage {
   count: number;
 }
 
+/** A ready-made set of extensions for a job, from a catalog. */
+export interface PackCard {
+  /** `name@registry`. */
+  ref: string;
+  name: string;
+  title: string;
+  description: string;
+  /** "7 extensions". */
+  meta: string;
+}
+
 export interface SidebarState {
-  tab: 'catalog' | 'installed' | 'updates';
+  tab: 'catalog' | 'packs' | 'installed' | 'updates';
   query: string;
   tools: ToolId[];
   /** Uses found in the results, most frequent first, to explore the catalog. */
@@ -60,6 +71,7 @@ export interface SidebarState {
   loading: boolean;
   error?: string;
   catalog: Card[];
+  packs: PackCard[];
   installed: Card[];
   updates: Card[];
   /** Registries that could not be read, as short messages. */
@@ -147,9 +159,13 @@ export interface PlanView {
   empty: boolean;
 }
 
-/** Several extensions at once: those of a link to install, or the installed ones to share. */
+/** Several extensions at once: those of a pack or of a link to install, or the installed ones to share. */
 export interface SelectionView {
-  mode: 'install' | 'share';
+  mode: 'pack' | 'install' | 'share';
+  /** What the pack is for. */
+  description?: string;
+  /** Page of the pack on the catalog site. */
+  webUrl?: string;
   items: Array<{
     ref: string;
     name: string;
@@ -223,6 +239,7 @@ export type FromWebview =
   | { type: 'search'; query: string; tools: ToolId[] }
   | { type: 'tab'; tab: SidebarState['tab'] }
   | { type: 'open'; ref: string }
+  | { type: 'openPack'; ref: string }
   | { type: 'act'; ref: string; action: 'install' | 'update' | 'remove' }
   | { type: 'updateAll' }
   | { type: 'refresh' }

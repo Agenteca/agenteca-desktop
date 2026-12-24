@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { InstalledPackageData, SearchResultData, SkillsData } from '@agenteca/cli/client';
+import type { InstalledPackageData, PackData, SearchResultData, SkillsData } from '@agenteca/cli/client';
 import { plural, t } from './l10n';
 import type {
   ContextState,
@@ -18,6 +18,7 @@ import {
   catalogIdentity,
   copyView,
   installedCards,
+  packCards,
   packageView,
   planView,
   selectionView,
@@ -59,6 +60,7 @@ export class Controller {
     usages: [],
     loading: true,
     catalog: [],
+    packs: [],
     installed: [],
     updates: [],
     warnings: [],
@@ -67,7 +69,8 @@ export class Controller {
   private open: { ref: string; webUrl?: string } | undefined;
   private kind: ChangeKind | 'copy' = 'add';
   /** The extensions of a link, or the installed ones to share; `ticks` are the user's choices. */
-  private selection: { mode: 'install' | 'share'; refs: string[]; ticks: Map<string, boolean> } | undefined;
+  private selection:
+    { mode: 'install' | 'share'; refs: string[]; ticks: Map<string, boolean>; pack?: PackData } | undefined;
   /** Skills found for a copy between tools, and the user's choices. */
   private copy: { data: SkillsData; from?: ToolId; to?: ToolId[]; unticked: Set<string> } | undefined;
   private tools: ToolId[] | undefined;
@@ -135,10 +138,12 @@ export class Controller {
       return e instanceof Error ? e.message : String(e);
     };
     let error: string | undefined;
-    const [installed, outdated, found] = await Promise.all([
+    const [installed, outdated, found, packs] = await Promise.all([
       this.service.installed().catch((e: unknown) => ((error ??= failure(e)), [])),
       this.service.outdated().catch((e: unknown) => ((error ??= failure(e)), [])),
       this.service.search(this.sidebar.query).catch((e: unknown) => ((error ??= failure(e)), undefined)),
+      // Without the packs, the rest of the window works: the search says when the catalog is unreachable.
+      this.service.packs().catch(() => []),
     ]);
     if (id !== this.loadId) return;
     this.installedData = installed;
@@ -152,6 +157,7 @@ export class Controller {
       usage,
       loading: false,
       error,
+      packs: packCards(packs),
       installed: installedCards(installed, this.directory),
       updates: updateCards(outdated, this.directory),
       catalog: [],
@@ -224,7 +230,14 @@ export class Controller {
 
   private selected(): SelectionView | undefined {
     if (!this.selection) return undefined;
-    const { mode, refs, ticks } = this.selection;
+    const { mode, refs, ticks, pack } = this.selection;
+    if (pack)
+      return {
+        ...selectionView(refs, pack.packages ?? [], this.installedData, ticks),
+        mode: 'pack',
+        ...(pack.description ? { description: pack.description } : {}),
+        ...(pack.webUrl ? { webUrl: pack.webUrl } : {}),
+      };
     return mode === 'install'
       ? selectionView(refs, this.directory, this.installedData, ticks)
       : shareView(
@@ -243,6 +256,27 @@ export class Controller {
     this.panel = { title: t('Extensions to install'), busy: t('Reading the catalog…') };
     this.post({ type: 'panel', state: this.panel });
     await this.readDirectory(id);
+  }
+
+  /** Shows a pack: its extensions, ticked, to install with one plan. */
+  async openPack(ref: string): Promise<void> {
+    const id = this.leave();
+    const card = this.sidebar.packs.find((p) => p.ref === ref);
+    this.panel = { title: card?.title ?? ref, busy: t('Reading the catalog…') };
+    this.post({ type: 'panel', state: this.panel });
+    try {
+      const [pack, installed] = await Promise.all([
+        this.service.pack(ref),
+        this.service.installed().catch(() => []),
+      ]);
+      if (id !== this.panelId || !pack) return;
+      this.installedData = installed;
+      const refs = (pack.packages ?? []).map((p) => `${p.name}@${p.registry}`);
+      this.selection = { mode: 'install', refs, ticks: new Map(), pack };
+      this.setPanel({ busy: undefined, title: pack.title, selection: this.selected() });
+    } catch (e) {
+      if (id === this.panelId) this.fail(e);
+    }
   }
 
   /** Shows the selection once the whole catalog and the installed extensions are known. */
@@ -484,6 +518,9 @@ export class Controller {
         return;
       case 'open':
         await this.openPackage(m.ref);
+        return;
+      case 'openPack':
+        await this.openPack(m.ref);
         return;
       case 'act':
         await this.openPackage(m.ref, m.action);

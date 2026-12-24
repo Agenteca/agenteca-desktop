@@ -200,13 +200,13 @@ describe('package panel', () => {
       ['1 MCP server', ['tracker'], true],
     ]);
     expect(view.safety.map((l) => [l.tone, l.text])).toEqual([
-      ['danger', 'The security check blocks this extension: installation is refused.'],
+      ['danger', 'We found a serious problem: Agenteca blocks its installation.'],
       ['warning', 'It can start 2 programs on your computer.'],
-      ['ok', 'You stay in control.'],
+      ['ok', 'You decide.'],
     ]);
     expect(view.examples).toEqual([]);
     expect(view.runs).toEqual([
-      { kind: 'hook', name: 'notify', detail: 'run by your tool at certain moments' },
+      { kind: 'hook', name: 'notify', detail: 'starts by itself at certain moments' },
       { kind: 'mcp', name: 'tracker', detail: 'npx -y @acme/tracker' },
     ]);
     expect(view.scan).toEqual({
@@ -236,15 +236,14 @@ describe('package panel', () => {
       )
         .safety.slice(1, -1)
         .map((l) => l.text);
-    expect(says({})).toEqual(['It only brings text: nothing runs on your computer.']);
-    expect(says({ scripts: ['scripts/a.py'] })).toEqual(['Nothing runs during the installation.']);
+    expect(says({})).toEqual(['It is only text: it starts nothing on your computer.']);
+    expect(says({ scripts: ['scripts/a.py'] })).toEqual(['It contains small programs.']);
     expect(says({}, [{ name: 'm', url: 'https://mcp.example/' }])).toEqual([
-      'Nothing runs on your computer.',
+      'It starts nothing on your computer.',
       'It connects your assistant to 1 online service.',
     ]);
     expect(says({ scripts: ['a.sh'] }, [{ name: 'm', command: 'npx' }])).toEqual([
       'It can start 1 program on your computer.',
-      'Nothing runs during the installation.',
     ]);
   });
 
@@ -297,10 +296,9 @@ describe('package panel', () => {
     const view = planView('add', plan, { asked: [{ name: 'demo' }] });
     expect(view.summary.map((l) => l.detail ?? l.text)).toEqual([
       'With what it needs to work: helper.',
-      'Writes 3 files in the folders of these tools.',
+      'Adds or changes 3 files in the folders of these tools.',
       'It can start 1 program on your computer.',
-      'Its scripts run only if your assistant starts them, for a task you give it.',
-      'It looks for hidden text, downloads run as code and attempts to get around your instructions.',
+      'It looks for known traps: hidden text, dangerous commands, attempts to deceive your assistant.',
     ]);
     expect(view.summary[0]!.text).toBe('Adds demo to Claude Code.');
     // The clear names of the catalog, when it has some.

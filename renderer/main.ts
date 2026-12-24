@@ -10,6 +10,7 @@ import type {
   CopyView,
   FromWebview,
   Line,
+  PackCard,
   PackageView,
   PanelState,
   PlanView,
@@ -232,6 +233,29 @@ function cardItem(card: Card): HTMLElement {
   );
 }
 
+/** A pack of the list: it opens its extensions, to install together. */
+const packItem = (pack: PackCard): HTMLElement =>
+  h(
+    'li',
+    {},
+    h(
+      'button',
+      {
+        class: 'item pack',
+        title: pack.description,
+        onclick: () => vscode.postMessage({ type: 'openPack', ref: pack.ref }),
+      },
+      icon(pack.name),
+      h(
+        'span',
+        { class: 'body' },
+        h('b', {}, pack.title),
+        h('span', { class: 'desc' }, pack.description),
+        h('span', { class: 'meta' }, pack.meta),
+      ),
+    ),
+  );
+
 /** Uses of the catalog (its tags), to explore it like the home page of the site. */
 function usageChips(state: SidebarState): HTMLElement {
   return h(
@@ -295,16 +319,18 @@ function renderSidebar(state: SidebarState): void {
       label,
       count ? h('span', { class: 'count' }, String(count)) : null,
     );
-  const list =
-    state.tab === 'catalog' ? state.catalog : state.tab === 'installed' ? state.installed : state.updates;
-  const empty =
-    state.tab === 'catalog'
-      ? s.noResult
-      : state.tab === 'installed'
-        ? context?.scope === 'project'
-          ? s.nothingInstalled
-          : s.nothingInstalledUser
-        : s.upToDate;
+  const list = {
+    catalog: () => state.catalog.map(cardItem),
+    packs: () => state.packs.map(packItem),
+    installed: () => state.installed.map(cardItem),
+    updates: () => state.updates.map(cardItem),
+  }[state.tab]();
+  const empty = {
+    catalog: s.noResult,
+    packs: s.noPack,
+    installed: context?.scope === 'project' ? s.nothingInstalled : s.nothingInstalledUser,
+    updates: s.upToDate,
+  }[state.tab];
   fill(
     listEl,
     h(
@@ -317,6 +343,7 @@ function renderSidebar(state: SidebarState): void {
         'div',
         { class: 'tabs', role: 'tablist' },
         tab('catalog', s.explore),
+        tab('packs', s.packsTab),
         tab('installed', s.installedTab, state.installed.length),
         tab('updates', s.updatesTab, state.updates.length),
       ),
@@ -351,7 +378,7 @@ function renderSidebar(state: SidebarState): void {
       ? h('p', { class: 'muted pad' }, s.loading)
       : list.length === 0
         ? h('p', { class: 'muted pad' }, empty)
-        : h('ul', { class: 'list' }, ...list.map(cardItem)),
+        : h('ul', { class: 'list' }, ...list),
   );
   if (active === 'q') {
     search.focus();
@@ -393,7 +420,7 @@ function findingsList(scan: PlanView['scan']): HTMLElement | null {
     : h(
         'ul',
         { class: 'findings' },
-        ...scan.findings.map((f) => h('li', {}, h('code', {}, f.where), ` [${f.severity}] ${f.message}`)),
+        ...scan.findings.map((f) => h('li', {}, f.message, h('code', { class: 'where' }, f.where))),
       );
 }
 
@@ -467,6 +494,7 @@ function changesList(changes: PlanView['changes']): HTMLElement[] {
   );
 }
 
+let planRunsOpen = false;
 let planFilesOpen = false;
 
 function planBlock(plan: PlanView, redraw: () => void): HTMLElement {
@@ -501,8 +529,20 @@ function planBlock(plan: PlanView, redraw: () => void): HTMLElement {
           ...changesList(plan.changes),
           lineList(plan.summary),
           findingsList(plan.scan),
-          plan.runs.length > 0 ? h('h4', {}, s.planRuns) : null,
-          plan.runs.length > 0 ? runsList(plan.runs) : null,
+          plan.runs.length > 0
+            ? h(
+                'details',
+                {
+                  class: 'plan-files',
+                  open: planRunsOpen,
+                  ontoggle: (e: Event) => {
+                    planRunsOpen = (e.target as HTMLDetailsElement).open;
+                  },
+                },
+                h('summary', {}, `${s.planRuns} (${plan.runs.length})`),
+                runsList(plan.runs),
+              )
+            : null,
           plan.conflicts.length > 0
             ? h(
                 'div',
@@ -606,11 +646,16 @@ function tickList(
 
 function selectionBlock(selection: SelectionView): HTMLElement {
   const count = selection.items.filter((i) => i.checked).length;
-  if (selection.mode === 'install')
+  if (selection.mode !== 'share')
     return h(
       'div',
       {},
-      h('p', { class: 'lead' }, s.selectionText),
+      selection.description ? h('p', { class: 'lead' }, selection.description) : null,
+      h(
+        'p',
+        { class: selection.description ? 'muted' : 'lead' },
+        selection.mode === 'pack' ? s.packText : s.selectionText,
+      ),
       tickList(selection.items),
       h(
         'div',
@@ -627,6 +672,12 @@ function selectionBlock(selection: SelectionView): HTMLElement {
           },
           `${s.continue} (${count})`,
         ),
+        selection.webUrl &&
+          h(
+            'button',
+            { class: 'btn', onclick: () => vscode.postMessage({ type: 'openWeb', url: selection.webUrl! }) },
+            `${s.seeOnAgenteca} ↗`,
+          ),
       ),
     );
   return h(

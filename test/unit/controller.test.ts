@@ -32,6 +32,15 @@ const results = [
   },
 ] as unknown as SearchResultData[];
 
+const PACK = {
+  name: 'writing',
+  title: 'Écriture',
+  description: 'Écrire mieux.',
+  registry: 'agenteca',
+  count: 2,
+  webUrl: 'https://agenteca.org/collections/writing',
+};
+
 const info = {
   name: 'pdf',
   version: '1.0.0',
@@ -64,6 +73,8 @@ async function setup(overrides: Partial<Record<keyof AhubService, unknown>> = {}
     installed: vi.fn(async () => []),
     outdated: vi.fn(async () => []),
     search: vi.fn(async () => ({ results, failures: [] })),
+    packs: vi.fn(async () => [PACK]),
+    pack: vi.fn(async () => ({ ...PACK, packages: results })),
     info: vi.fn(async () => info),
     plan: vi.fn(async () => plan),
     apply: vi.fn(async () => ({
@@ -213,6 +224,45 @@ describe('controller of the window', () => {
     // A folder that was never chosen in the app is ignored.
     await controller.receive({ type: 'useProject', path: '/etc' });
     expect(settings.get().project).toBe(folder);
+  });
+
+  it('installs a pack with one plan, for the extensions left ticked', async () => {
+    const { controller, service, last } = await setup();
+    await controller.receive({ type: 'ready' });
+    expect(last('sidebar').packs).toEqual([
+      {
+        ref: 'writing@agenteca',
+        name: 'writing',
+        title: 'Écriture',
+        description: 'Écrire mieux.',
+        meta: '2 extensions',
+      },
+    ]);
+    await controller.receive({ type: 'openPack', ref: 'writing@agenteca' });
+    expect(service.pack).toHaveBeenCalledWith('writing@agenteca');
+    expect(last('panel')).toMatchObject({
+      title: 'Écriture',
+      selection: { mode: 'pack', description: 'Écrire mieux.', webUrl: PACK.webUrl },
+    });
+    expect(last('panel')!.selection!.items.map((i) => [i.ref, i.checked])).toEqual([
+      ['pdf@agenteca', true],
+      ['review@agenteca', true],
+    ]);
+    await controller.receive({ type: 'toggle', ref: 'review@agenteca' });
+    await controller.receive({ type: 'plan', action: 'install' });
+    expect(service.plan).toHaveBeenCalledWith('add', ['pdf@agenteca'], undefined, []);
+  });
+
+  it('works without the packs when an older catalog has none', async () => {
+    const { controller, last } = await setup({
+      packs: vi.fn(async () => {
+        throw new UserError('no packs', 'REGISTRY_FAILED');
+      }),
+    });
+    await controller.receive({ type: 'ready' });
+    expect(last('sidebar')).toMatchObject({ packs: [], loading: false });
+    expect(last('sidebar').error).toBeUndefined();
+    expect(last('sidebar').catalog).toHaveLength(2);
   });
 
   it('installs the extensions of a link with one plan, for those left ticked', async () => {

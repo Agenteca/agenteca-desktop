@@ -103,7 +103,7 @@ function scanLine(scan: InfoData['scan']): Line {
   if (scan.blocked)
     return {
       tone: 'danger',
-      text: t('The security check blocks this extension: installation is refused.'),
+      text: t('We found a serious problem: Agenteca blocks its installation.'),
     };
   const points = scan.summary.critical + scan.summary.warning + scan.summary.info;
   if (points > 0)
@@ -111,14 +111,14 @@ function scanLine(scan: InfoData['scan']): Line {
       tone: scan.summary.critical + scan.summary.warning > 0 ? 'warning' : 'ok',
       text: plural(
         points,
-        'The automatic check found {0} point to check before installing.|The automatic check found {0} points to check before installing.',
+        'Our security check noticed {0} unusual thing: have a look before installing.|Our security check noticed {0} unusual things: have a look before installing.',
       ),
     };
   return {
     tone: 'ok',
-    text: t('The automatic check found nothing in this version.'),
+    text: t('Our security check found nothing suspicious.'),
     detail: t(
-      'It looks for hidden text, downloads run as code and attempts to get around your instructions.',
+      'It looks for known traps: hidden text, dangerous commands, attempts to deceive your assistant.',
     ),
   };
 }
@@ -134,19 +134,20 @@ function runLines(c: { programs: number; services: number; scripts: number }): L
         'It can start {0} program on your computer.|It can start {0} programs on your computer.',
       ),
     });
-  if (c.scripts > 0)
+  // With programs, they are said above; the scripts are among what the extension adds.
+  if (c.scripts > 0 && c.programs === 0)
     lines.push({
       tone: 'ok',
-      text: t('Nothing runs during the installation.'),
-      detail: t('Its scripts run only if your assistant starts them, for a task you give it.'),
+      text: t('It contains small programs.'),
+      detail: t('Your assistant may use them to do what you ask. They never start by themselves.'),
     });
   else if (c.programs === 0)
     lines.push({
       tone: 'ok',
       text:
         c.services > 0
-          ? t('Nothing runs on your computer.')
-          : t('It only brings text: nothing runs on your computer.'),
+          ? t('It starts nothing on your computer.')
+          : t('It is only text: it starts nothing on your computer.'),
     });
   if (c.services > 0)
     lines.push({
@@ -166,10 +167,8 @@ export function safetyLines(c: Content, scan: InfoData['scan']): Line[] {
     ...runLines({ ...c, scripts: c.scripts.length }),
     {
       tone: 'ok',
-      text: t('You stay in control.'),
-      detail: t(
-        'Nothing is written before you approve the list of files, and you can remove it in one step.',
-      ),
+      text: t('You decide.'),
+      detail: t('Nothing is installed without your agreement, and you can remove it whenever you like.'),
     },
   ];
 }
@@ -220,7 +219,7 @@ export function planSummary(
       tone: 'info',
       text: plural(
         files,
-        'Writes {0} file in the folders of these tools.|Writes {0} files in the folders of these tools.',
+        'Adds or changes {0} file in the folders of these tools.|Adds or changes {0} files in the folders of these tools.',
       ),
     });
   const removals = plan.removals.filter((r) => r.action !== 'missing').length;
@@ -229,7 +228,7 @@ export function planSummary(
       tone: 'info',
       text: plural(
         removals,
-        'Deletes {0} file that Agenteca had written.|Deletes {0} files that Agenteca had written.',
+        'Deletes {0} file that Agenteca had added.|Deletes {0} files that Agenteca had added.',
       ),
     });
   if ((kind === 'add' || kind === 'copy') && asked.length > 0) {

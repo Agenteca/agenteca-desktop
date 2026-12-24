@@ -2,7 +2,7 @@
 
 Browse the Agenteca catalog of extensions for AI assistants (skills, agents, commands, automations, MCP servers), see what each one does, install it and keep it up to date — for Claude Code, Codex, GitHub Copilot, Cursor, OpenCode, Gemini CLI, Antigravity, Qwen Code, Kimi Code, Mistral Vibe and more — in a desktop app.
 
-> Version 0.6.0. Download it from [agenteca.org/download](https://agenteca.org/download), or from the [latest release](https://github.com/Agenteca/agenteca-desktop/releases/latest): `Agenteca-Setup.exe` (Windows), `agenteca_amd64.deb` (Ubuntu, Debian) or `Agenteca-x86_64.AppImage` (other distributions). The Windows installer is not signed yet: Windows SmartScreen warns before the first launch. The app is also being prepared for the Microsoft Store and the Snap Store. Once installed, the app tells you when a new version is out.
+> Version 0.7.0. Download it from [agenteca.org/download](https://agenteca.org/download), or from the [latest release](https://github.com/Agenteca/agenteca-desktop/releases/latest): `Agenteca-Setup.exe` (Windows), `agenteca_amd64.deb` (Ubuntu, Debian) or `Agenteca-x86_64.AppImage` (other distributions). The Windows installer is not signed yet: Windows SmartScreen warns before the first launch. The app is also being prepared for the Microsoft Store and the Snap Store. Once installed, the app tells you when a new version is out.
 
 ## Requirements
 
@@ -15,6 +15,7 @@ Nothing else to install to browse the catalog: the app includes the `ahub` comma
 - **Explore**: the official Agenteca catalog and the registries you added to `ahub`, with a search field, filters by tool and by use. Each extension is a card with its tools, version and popularity.
 - **My extensions** and **Updates**: what is installed where you chose, with newer versions one by one or all at once. Before an update, the app says what it changes: a new script, a new online service, another command.
 - **The page of an extension**: examples of what to ask, what it adds to your assistant, whether it is safe, in everyday words; then, under Technical information, its source, the exact commands, the result of the security check and every file.
+- **Packs**: the ready-made sets of extensions of the catalog for a job (marketing, human resources, legal…), to install whole or in part, with one plan.
 - **Selections**: a link of the catalog site can open several extensions at once, to install with one plan. "Share my extensions" makes such a link of yours.
 - **Copy to another tool**: the skills you have in one tool, copied to others.
 - **Where extensions go**, at the top right: **for you, in every project** (the default: the tools' folders in your home folder), or **in a project folder** you choose. The app remembers the folders you chose.

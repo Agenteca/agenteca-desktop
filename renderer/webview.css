@@ -329,6 +329,13 @@ button[disabled] {
   background: var(--hover);
   border-color: var(--line);
 }
+button.item {
+  width: 100%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
 .item .body {
   min-width: 0;
   display: grid;

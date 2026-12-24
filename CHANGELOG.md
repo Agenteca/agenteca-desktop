@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
+### Added
+
+- **Packs**: a new tab lists the ready-made sets of extensions of the catalog (marketing, human resources, legal…). Opening one shows its extensions, ticked; you untick what you do not want, then install them all with one plan.
+
+### Changed
+
+- Everything about security is said in plain words: what the check found, what an extension can start, what happens before you agree. The exact commands and addresses stay one click away in the plan.
+- `ahub` 0.8.0.
+
 ## [0.6.0] - 2026-12-23
 
 ### Changed

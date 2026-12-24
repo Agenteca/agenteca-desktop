@@ -3,6 +3,7 @@ import type {
   InfoData,
   InstalledPackageData,
   OutdatedPackageData,
+  PackData,
   SearchResultData,
   SkillsData,
 } from '@agenteca/cli/client';
@@ -17,7 +18,17 @@ import {
   type TitleOf,
   whatItAdds,
 } from './plain';
-import type { Card, CopyView, PackageView, PlanView, Run, SelectionView, ToolId, Usage } from './protocol';
+import type {
+  Card,
+  CopyView,
+  PackCard,
+  PackageView,
+  PlanView,
+  Run,
+  SelectionView,
+  ToolId,
+  Usage,
+} from './protocol';
 import { asTools, toolLabel, TOOLS } from './tools';
 
 /** Pure logic of the window, with no dependency on Electron: testable as is. */
@@ -122,7 +133,18 @@ export function shareView(
   };
 }
 
-/** The extensions of a link: all ticked, except those already installed or unknown to the catalog. */
+/** The packs of the catalogs, as lines of the list. */
+export function packCards(packs: PackData[]): PackCard[] {
+  return packs.map((p) => ({
+    ref: `${p.name}@${p.registry}`,
+    name: p.name,
+    title: p.title,
+    description: p.description ?? '',
+    meta: plural(p.count, '{0} extension|{0} extensions'),
+  }));
+}
+
+/** The extensions of a link or of a pack: all ticked, except those already installed or unknown to the catalog. */
 export function selectionView(
   refs: string[],
   catalog: SearchResultData[],
@@ -248,7 +270,7 @@ export function packageView(info: InfoData, ref: string, installed: boolean, web
   const content: Content = {
     ...info.contents,
     scripts: info.contents.scripts ?? [],
-    programs: info.contents.hooks.length + info.mcpServers.length - services,
+    programs: info.contents.hooks.length + info.mcpServers.filter((m) => m.command).length,
     services,
   };
   return {
@@ -269,7 +291,7 @@ export function packageView(info: InfoData, ref: string, installed: boolean, web
       ...info.contents.hooks.map((h) => ({
         kind: 'hook' as const,
         name: h,
-        detail: t('run by your tool at certain moments'),
+        detail: t('starts by itself at certain moments'),
       })),
       ...mcpRuns(info),
     ],
@@ -286,7 +308,8 @@ export function packageView(info: InfoData, ref: string, installed: boolean, web
 function newRuns(plan: ChangeData): Run[] {
   const runs = new Map<string, { run: Run; tools: string[] }>();
   for (const e of plan.executables) {
-    if (e.alreadyInstalled) continue;
+    // A server with no command and no address (left empty by its author) starts and reaches nothing.
+    if (e.alreadyInstalled || !e.command) continue;
     const key = [e.kind, e.name, e.command].join('\u0000');
     const known = runs.get(key) ?? {
       run: {
@@ -404,6 +427,9 @@ export function webviewStrings() {
     search: t('Search the catalog'),
     usagesTitle: t('Explore by use'),
     explore: t('Explore'),
+    packsTab: t('Packs'),
+    noPack: t('No pack in your catalogs.'),
+    packText: t('Untick what you do not want, then continue.'),
     installedTab: t('My extensions'),
     updatesTab: t('Updates'),
     install: t('Install'),
@@ -420,15 +446,15 @@ export function webviewStrings() {
     ghStars: t('{0} stars on GitHub'),
     installCount: t('{0} installs'),
     overview: t('Overview'),
-    security: t('Security check'),
+    security: t('Security'),
     technical: t('Technical information'),
     files: t('Files'),
     version: t('Version {0}'),
     chooseFile: t('Choose a file to read it.'),
     notShown: t('not shown'),
-    whatRuns: t('What can run on this machine'),
+    whatRuns: t('Programs and online services'),
     nothingToReport: t('Nothing to report.'),
-    blocked: t('The security check blocks this extension: installation is refused.'),
+    blocked: t('We found a serious problem: Agenteca blocks its installation.'),
     source: t('Source'),
     license: t('License'),
     revision: t('Revision'),
@@ -439,7 +465,7 @@ export function webviewStrings() {
     adds: t('What it adds to your assistant'),
     addsNothing: t('Nothing your assistant can use was found in it.'),
     safe: t('Is it safe?'),
-    seeDetail: t('See the check, the exact commands and every file'),
+    seeDetail: t('See the details'),
     beforeInstall: t('Before installing'),
     installNow: t('Install now'),
     beforeUpdate: t('What this update changes'),
@@ -460,7 +486,7 @@ export function webviewStrings() {
     copyLink: t('Copy the link'),
     seePage: t('See the page'),
     selectionText: t(
-      'This list comes from the link you opened, not from Agenteca. Untick what you do not want: you then see everything that will change before anything is written.',
+      'This list comes from the link you opened, not from Agenteca. Untick what you do not want, then continue: nothing is installed without your agreement.',
     ),
     copySkills: t('Copy to another tool'),
     copyText: t(
@@ -472,10 +498,10 @@ export function webviewStrings() {
     alreadyThere: t('Already there'),
     planFor: t('Tools:'),
     planToolsHint: t('click one to add or remove it.'),
-    planWrite: t('Files written or changed'),
+    planWrite: t('Files added or changed'),
     planRemove: t('Files removed'),
     planConfig: t('Configuration files changed (only these entries)'),
-    planRuns: t('What can run'),
+    planRuns: t('Programs and online services'),
     cancel: t('Cancel'),
     conflicts: t('These files were edited by hand and would be overwritten or deleted:'),
     overwrite: t('Overwrite these files'),
