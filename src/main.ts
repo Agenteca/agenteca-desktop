@@ -246,11 +246,13 @@ function selfUpdater(): SelfUpdater {
   return {
     check: async () => (await updater.checkForUpdates())?.updateInfo.version,
     download: async () => {
+      // Read once, at the end of the download: set later, the update would never be installed.
+      updater.autoInstallOnAppQuit = true;
       await updater.downloadUpdate();
     },
+    // Otherwise it is installed when the app quits, so that the next launch opens the new version.
     install: (now) => {
       if (now) updater.quitAndInstall();
-      else updater.autoInstallOnAppQuit = true;
     },
   };
 }

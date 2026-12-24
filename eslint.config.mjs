@@ -21,6 +21,8 @@ export default tseslint.config(
   { files: ['**/*.mjs'], languageOptions: { globals: { process: 'readonly', console: 'readonly' } } },
   {
     files: ['scripts/*.mjs'],
-    languageOptions: { globals: { setTimeout: false, fetch: false, WebSocket: false, Buffer: false } },
+    languageOptions: {
+      globals: { setTimeout: false, fetch: false, WebSocket: false, Buffer: false, URL: false },
+    },
   },
 );

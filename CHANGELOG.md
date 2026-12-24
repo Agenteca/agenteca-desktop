@@ -5,6 +5,7 @@
 ### Fixed
 
 - Windows: the links of the catalog site open the app as soon as it is installed, without a first launch, and they are removed with it.
+- **At the next launch**, in the question of an update, installs it when the app is closed: until now it did nothing, and the same question came back each time (Windows and AppImage).
 
 ## [0.8.3] - 2026-12-24
 
