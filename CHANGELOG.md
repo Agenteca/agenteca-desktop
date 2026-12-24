@@ -2,9 +2,15 @@
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-24
+
 ### Fixed
 
 - Before an installation, the tools shown as chosen are those that will receive the extension. In a project with several tools, a tool you had just unticked stayed ticked, and ticking another one brought the first one back.
+
+### Changed
+
+- The included `ahub` is 0.8.2.
 
 ## [0.8.2] - 2026-12-24
 
