@@ -1,44 +1,53 @@
-import type { FromWebview } from './protocol';
+import type { FromWebview, SidebarState, ToolId } from './protocol';
+import { TOOLS as LIST } from './tools';
 
-const TOOLS = new Set([
-  'claude',
-  'codex',
-  'copilot',
-  'cursor',
-  'opencode',
-  'antigravity',
-  'codebuddy',
-  'deepseek',
-  'gemini',
-  'junie',
-  'kimi',
-  'mistral',
-  'qoder',
-  'qwen',
-  'trae',
-  'zcode',
-]);
-const ACTIONS = new Set(['install', 'update', 'remove']);
-const PLANS = new Set([...ACTIONS, 'copy']);
-const TABS = new Set(['catalog', 'installed', 'updates']);
-const SIMPLE = new Set([
-  'ready',
-  'useUser',
-  'chooseProject',
-  'close',
-  'getGit',
-  'updateAll',
-  'refresh',
-  'overwrite',
-  'cancel',
-  'share',
-  'copyLink',
-  'copySkills',
-]);
+const TOOLS = new Set<unknown>(LIST.map((tool) => tool.id satisfies ToolId));
+const ACTIONS = new Set<unknown>(['install', 'update', 'remove']);
+const TABS: Record<SidebarState['tab'], true> = {
+  catalog: true,
+  packs: true,
+  installed: true,
+  updates: true,
+};
 
+type Fields = Record<string, unknown>;
 const text = (v: unknown, max = 2000): v is string => typeof v === 'string' && v.length <= max;
+const ref = (m: Fields): boolean => text(m.ref, 500);
 const tools = (v: unknown): boolean =>
-  Array.isArray(v) && v.length <= TOOLS.size && v.every((x) => TOOLS.has(x as string));
+  Array.isArray(v) && v.length <= TOOLS.size && v.every((x) => TOOLS.has(x));
+const alone = (): boolean => true;
+
+/**
+ * One check for each message of the protocol. A new message, or a new tab, does not compile until
+ * it is listed here: without that it would be ignored, and its button would do nothing.
+ */
+const CHECKS: Record<FromWebview['type'], (m: Fields) => boolean> = {
+  ready: alone,
+  useUser: alone,
+  chooseProject: alone,
+  close: alone,
+  getGit: alone,
+  updateAll: alone,
+  refresh: alone,
+  overwrite: alone,
+  cancel: alone,
+  share: alone,
+  copyLink: alone,
+  copySkills: alone,
+  useProject: (m) => text(m.path, 4096),
+  usage: (m) => m.tag === undefined || text(m.tag, 200),
+  search: (m) => text(m.query, 500) && tools(m.tools),
+  tab: (m) => text(m.tab) && Object.hasOwn(TABS, m.tab),
+  open: ref,
+  openPack: ref,
+  act: (m) => ref(m) && ACTIONS.has(m.action),
+  toggle: ref,
+  copyExample: (m) => Number.isInteger(m.index) && (m.index as number) >= 0,
+  copyTools: (m) => TOOLS.has(m.from) && tools(m.to),
+  openWeb: (m) => text(m.url, 2000),
+  plan: (m) => (ACTIONS.has(m.action) || m.action === 'copy') && (m.tools === undefined || tools(m.tools)),
+  apply: (m) => text(m.planHash, 200),
+};
 
 /**
  * Checks a message of the window before the main process acts on it: a known type, with fields of
@@ -46,35 +55,8 @@ const tools = (v: unknown): boolean =>
  */
 export function isMessage(raw: unknown): raw is FromWebview {
   if (typeof raw !== 'object' || raw === null) return false;
-  const m = raw as Record<string, unknown>;
-  if (typeof m.type !== 'string') return false;
-  if (SIMPLE.has(m.type)) return true;
-  switch (m.type) {
-    case 'useProject':
-      return text(m.path, 4096);
-    case 'usage':
-      return m.tag === undefined || text(m.tag, 200);
-    case 'search':
-      return text(m.query, 500) && tools(m.tools);
-    case 'tab':
-      return TABS.has(m.tab as string);
-    case 'open':
-      return text(m.ref, 500);
-    case 'act':
-      return text(m.ref, 500) && ACTIONS.has(m.action as string);
-    case 'toggle':
-      return text(m.ref, 500);
-    case 'copyExample':
-      return Number.isInteger(m.index) && (m.index as number) >= 0;
-    case 'copyTools':
-      return TOOLS.has(m.from as string) && tools(m.to);
-    case 'openWeb':
-      return text(m.url, 2000);
-    case 'plan':
-      return PLANS.has(m.action as string) && (m.tools === undefined || tools(m.tools));
-    case 'apply':
-      return text(m.planHash, 200);
-    default:
-      return false;
-  }
+  const m = raw as Fields;
+  return (
+    typeof m.type === 'string' && Object.hasOwn(CHECKS, m.type) && CHECKS[m.type as FromWebview['type']](m)
+  );
 }

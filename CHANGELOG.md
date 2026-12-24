@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-24
+
+### Fixed
+
+- The Packs tab did nothing when it was clicked (0.7.0 and 0.8.0): the app ignored that message of its own window. Every message is now listed in one place, and one that is missing no longer compiles.
+
 ## [0.8.0] - 2026-12-24
 
 ### Added
