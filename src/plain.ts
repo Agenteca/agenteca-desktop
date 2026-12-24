@@ -197,7 +197,10 @@ export function planSummary(
   if (kind === 'add')
     lines.push({
       tone: 'info',
-      text: t('Adds {0} to {1}.', [someNames(names), joinNames(plan.targets.map(toolLabel))]),
+      text: t('Adds {0} to {1}.', [
+        someNames(names),
+        joinNames((plan.appliesTo ?? plan.targets).map(toolLabel)),
+      ]),
       ...(needed.length > 0 ? { detail: t('With what it needs to work: {0}.', [someNames(needed)]) } : {}),
     });
   if (kind === 'remove') lines.push({ tone: 'info', text: t('Removes {0}.', [someNames(names)]) });

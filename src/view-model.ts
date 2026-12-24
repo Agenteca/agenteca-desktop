@@ -358,7 +358,8 @@ export function planView(
     planHash: plan.planHash,
     summary: planSummary(kind, plan, runs, asked, titleOf),
     changes: kind === 'update' ? changesView(plan, installed, titleOf) : [],
-    targets: plan.targets,
+    // The tools the change is for; an ahub older than 0.8.2 only gives those of the project.
+    targets: plan.appliesTo ?? plan.targets,
     write: plan.files
       .filter((f) => f.action !== 'unchanged')
       .map((f) => ({ path: f.path, action: f.action as 'create' | 'update' | 'conflict' })),

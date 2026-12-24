@@ -318,6 +318,11 @@ describe('package panel', () => {
       'It looks for known traps: hidden text, dangerous commands, attempts to deceive your assistant.',
     ]);
     expect(view.summary[0]!.text).toBe('Adds demo to Claude Code.');
+    // For Claude Code alone, in a project that also has Codex and Cursor.
+    const several = { ...plan, targets: ['claude', 'codex', 'cursor'], appliesTo: ['claude'] } as ChangeData;
+    const one = planView('add', several, { asked: [{ name: 'demo' }] });
+    expect(one.targets).toEqual(['claude']);
+    expect(one.summary[0]!.text).toBe('Adds demo to Claude Code.');
     // The clear names of the catalog, when it has some.
     const clear = planView('add', plan, {
       asked: [{ name: 'demo', title: 'Try things out' }],
