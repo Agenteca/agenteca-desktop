@@ -1,6 +1,6 @@
 # Privacy policy — Agenteca desktop app
 
-Effective date: 14 December 2026.
+Effective date: 24 December 2026.
 
 This policy covers the Agenteca desktop app for Windows and Linux (this repository) and the `ahub` command line it includes (`@agenteca/cli`, `@agenteca/core`). Questions: <agenteca@proton.me>.
 
@@ -11,6 +11,7 @@ The app has no account and no telemetry, and sends no crash reports. At start, i
 ## What stays on your computer
 
 - **Settings of the app**: where packages go (for you, or a project folder) and the project folders you chose, in `settings.json` of the app's folder (`~/.config/Agenteca` on Linux, `%APPDATA%\Agenteca` on Windows).
+- **Menu entry (AppImage only)**: if you agree to add the app to your applications, `agenteca.desktop` and its icon in `~/.local/share`, so that your system lists the app and opens the links of agenteca.org with it.
 - **Files of the packages**: when you agree to an installation, update or removal, `ahub` writes or removes the package's files in your home folder (for you, in every project) or in the project folder, plus `apm.yml` and `apm.lock.yaml`, and keeps a cache of the git repositories it read. It writes its own settings to `~/.config/ahub/config.json`.
 
 ## Network requests

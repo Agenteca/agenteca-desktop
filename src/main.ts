@@ -19,6 +19,7 @@ import { AppImageUpdater, NsisUpdater } from 'electron-updater';
 import { Controller } from './controller';
 import { LINK_SCHEME, packagesFromArgs, packagesFromLink } from './deeplink';
 import { ahubLanguage, t, useLanguage } from './l10n';
+import { MENU_ENTRY, type MenuRuntime, menuState, offerMenuEntry, writeEntry } from './menu-entry';
 import { isMessage } from './messages';
 import type { Boot, ToolId, ToWebview } from './protocol';
 import { AhubService, ahubCommand } from './service';
@@ -187,7 +188,53 @@ async function main(): Promise<void> {
   void controller.openLinked(packagesFromArgs(process.argv));
 
   if (screenshot !== undefined) await takeScreenshot(controller, screenshot || 'screenshot.png');
-  else setTimeout(() => void checkForUpdate(settings), 5000);
+  else setTimeout(() => void offerMenu(settings).then(() => checkForUpdate(settings)), 5000);
+}
+
+/** A question of the app itself, over its window. */
+async function ask(message: string, buttons: string[], cancel: number): Promise<number> {
+  const options = {
+    type: 'info' as const,
+    title: 'Agenteca',
+    message,
+    buttons,
+    defaultId: 0,
+    cancelId: cancel,
+  };
+  const result = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+  return result.response;
+}
+
+/** The AppImage, which no installer declares to the system; undefined for any other copy of the app. */
+function appImage(): MenuRuntime | undefined {
+  const env = process.env;
+  return process.platform === 'linux' && app.isPackaged && env.APPIMAGE && !env.SNAP
+    ? { env, home: app.getPath('home') }
+    : undefined;
+}
+
+/** Writes the menu entry of the AppImage, then makes it the one that opens the links of the site. */
+function addToMenu(runtime: MenuRuntime): void {
+  const folder = writeEntry(runtime, path.join(__dirname, 'icon.png'));
+  // Tools of the system: without the libraries of the AppImage. A desktop with none of them reads the entry itself.
+  const env = { ...process.env, LD_LIBRARY_PATH: '' };
+  const run = (command: string, args: string[]) =>
+    execFile(command, args, { env, timeout: 10_000 }, () => undefined);
+  run('update-desktop-database', [folder]);
+  run('xdg-mime', ['default', MENU_ENTRY, `x-scheme-handler/${LINK_SCHEME}`]);
+}
+
+/** Once per version: may the AppImage be added to the applications of this computer? */
+async function offerMenu(settings: Settings): Promise<void> {
+  const runtime = appImage();
+  const { menuAskedVersion } = settings.get();
+  await offerMenuEntry(runtime && menuState(runtime), {
+    currentVersion: app.getVersion(),
+    ...(menuAskedVersion ? { askedVersion: menuAskedVersion } : {}),
+    asked: (version) => settings.update({ menuAskedVersion: version }),
+    ask,
+    add: () => addToMenu(runtime!),
+  });
 }
 
 /** The Windows installer and the AppImage update themselves; nothing is downloaded before the user agrees. */
@@ -220,18 +267,7 @@ async function checkForUpdate(settings: Settings): Promise<void> {
     currentVersion: app.getVersion(),
     ...(settings.get().skippedVersion ? { skippedVersion: settings.get().skippedVersion } : {}),
     skip: (version) => settings.update({ skippedVersion: version }),
-    ask: async (message, buttons, cancel) => {
-      const options = {
-        type: 'info' as const,
-        title: 'Agenteca',
-        message,
-        buttons,
-        defaultId: 0,
-        cancelId: cancel,
-      };
-      const result = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
-      return result.response;
-    },
+    ask,
     openExternal: (url) => void shell.openExternal(url),
     latestTag: async () => {
       const response = await net.fetch(LATEST_RELEASE, {
@@ -275,7 +311,17 @@ async function takeScreenshot(controller: Controller, file: string): Promise<voi
 
 /** Links `agenteca://open?package=…` of the catalog site open extensions in the app. */
 function registerLinks(): void {
-  if (process.defaultApp && process.argv[1])
+  const runtime = appImage();
+  if (runtime) {
+    // Added before: the entry follows the AppImage when its file was moved, renamed or replaced.
+    if (menuState(runtime) === 'ours') {
+      try {
+        addToMenu(runtime);
+      } catch {
+        // The app works without it.
+      }
+    }
+  } else if (process.defaultApp && process.argv[1])
     app.setAsDefaultProtocolClient(LINK_SCHEME, process.execPath, [path.resolve(process.argv[1])]);
   else app.setAsDefaultProtocolClient(LINK_SCHEME);
 }

@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+### Added
+
+- **The AppImage in your applications**: at its first start, the app offers to add itself to the menu of the computer. « Open in the app » on agenteca.org then opens it, which only the `.deb` package could do. The entry follows the file when you move it, and disappears from the menu once you delete it. The question comes once per version.
+
+### Fixed
+
+- The AppImage opens on systems without FUSE 2, such as Ubuntu 22.04 and later, where it stopped with « AppImages require FUSE to run ». It is also 6 % smaller.
+
 ## [0.7.0] - 2026-12-24
 
 ### Added
