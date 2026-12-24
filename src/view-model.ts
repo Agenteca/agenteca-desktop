@@ -55,9 +55,27 @@ export const versionLabel = (p: { resolvedTag?: string; version?: string; commit
 
 /** Identity ahub gives to an extension once installed, from its source in a catalog. */
 export function catalogIdentity(source: string): string {
-  const bare = source.replace(/#.*$/, '');
-  return (/^[^/]*\.[^/]*\//.test(bare) ? bare : `github.com/${bare}`).toLowerCase();
+  const bare = source
+    .replace(/#.*$/, '')
+    .replace(/^https?:\/\//, '')
+    .replace(/\.git$/, '')
+    .toLowerCase();
+  if (/^(\.{0,2}\/|~|[a-z]:)/.test(bare)) return `local:${bare}`;
+  return /^[^/]*\.[^/]*\//.test(bare) ? bare : `github.com/${bare}`;
 }
+
+/**
+ * The installed extension a page is about. Never by name alone: a catalog may call it otherwise
+ * (`finance-operations` for `operations`), and two of them may have the same name.
+ */
+export const installedAs = (
+  installed: InstalledPackageData[],
+  identity: string,
+  ref?: string,
+): InstalledPackageData | undefined =>
+  installed.find(
+    (p) => p.direct && (p.identity.toLowerCase() === identity.toLowerCase() || installedRef(p) === ref),
+  );
 
 /** The catalog entry of each installed extension, by identity. */
 const byIdentity = (catalog: SearchResultData[]): Map<string, SearchResultData> =>
@@ -229,9 +247,8 @@ export function updateCards(packages: OutdatedPackageData[], catalog: SearchResu
 /** Version shown in the list: the name of a branch ("main") says nothing there. */
 const listedVersion = (version: string | undefined): string => (version && /\d/.test(version) ? version : '');
 
-/** Catalog results; a package already installed (same name) is marked as such. */
+/** Catalog results; a package already installed (same source) is marked as such. */
 export function catalogCards(results: SearchResultData[], installed: InstalledPackageData[]): Card[] {
-  const names = new Set(installed.filter((p) => p.direct).map((p) => p.name));
   return results.map((r) => ({
     ref: `${r.name}@${r.registry}`,
     name: r.name,
@@ -243,7 +260,7 @@ export function catalogCards(results: SearchResultData[], installed: InstalledPa
     ...(r.stars ? { stars: r.stars } : {}),
     ...(r.rating ? { rating: r.rating } : {}),
     ...(r.installs ? { installs: r.installs } : {}),
-    action: names.has(r.name) ? ('installed' as const) : ('install' as const),
+    action: installedAs(installed, catalogIdentity(r.source)) ? ('installed' as const) : ('install' as const),
   }));
 }
 

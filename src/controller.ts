@@ -16,6 +16,7 @@ import type { Settings } from './settings';
 import {
   catalogCards,
   catalogIdentity,
+  installedAs,
   copyView,
   installedCards,
   packCards,
@@ -66,7 +67,8 @@ export class Controller {
     warnings: [],
   };
   private panel: PanelState | null = null;
-  private open: { ref: string; webUrl?: string } | undefined;
+  /** The page that is open; `identity` is what the project calls the extension, whatever its catalog calls it. */
+  private open: { ref: string; webUrl?: string; identity?: string } | undefined;
   private kind: ChangeKind | 'copy' = 'add';
   /** The extensions of a link, or the installed ones to share; `ticks` are the user's choices. */
   private selection:
@@ -205,9 +207,10 @@ export class Controller {
         this.service.installed().catch(() => []),
       ]);
       if (id !== this.panelId) return;
-      const isInstalled = installed.some((p) => p.direct && p.name === info.name);
+      const there = installedAs(installed, info.identity, ref);
+      this.open.identity = there?.identity ?? info.identity;
       this.setPanel({
-        pkg: packageView(info, ref, isInstalled, this.open.webUrl),
+        pkg: packageView(info, ref, there !== undefined, this.open.webUrl),
         busy: undefined,
         error: undefined,
       });
@@ -359,7 +362,8 @@ export class Controller {
 
   private packages(): string[] {
     if (this.selection) return this.panel?.selection?.items.filter((i) => i.checked).map((i) => i.ref) ?? [];
-    return !this.open || this.open.ref === ALL ? [] : [this.open.ref];
+    if (!this.open || this.open.ref === ALL) return [];
+    return [this.kind === 'add' ? this.open.ref : (this.open.identity ?? this.open.ref)];
   }
 
   /** What the plan is about: the open extension, or what is ticked. */

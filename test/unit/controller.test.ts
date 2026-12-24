@@ -43,6 +43,7 @@ const PACK = {
 
 const info = {
   name: 'pdf',
+  identity: 'github.com/anthropics/skills/skills/pdf',
   version: '1.0.0',
   dep: 'anthropics/skills/skills/pdf',
   contents: { skills: ['pdf'], agents: [], commands: [], instructions: [], hooks: [], mcpServers: [] },
@@ -166,6 +167,7 @@ describe('controller of the window', () => {
         results: [{ ...results[0]!, source: 'A/pdf#v1', webUrl: 'https://agenteca.org/packages/5' }],
         failures: [],
       })),
+      info: vi.fn(async () => ({ ...info, identity: 'github.com/a/pdf' })),
     });
     await controller.receive({ type: 'ready' });
     await controller.receive({ type: 'act', ref: 'github.com/a/pdf', action: 'remove' });
@@ -296,6 +298,29 @@ describe('controller of the window', () => {
     expect(last('panel')).toBeUndefined();
     await controller.openLinked(['pdf@agenteca']);
     expect(last('panel')!.pkg?.name).toBe('pdf');
+  });
+
+  it('updates and removes from its page an extension the catalog calls otherwise', async () => {
+    const identity = 'github.com/acme/tools/operations';
+    const mine = { identity, name: 'operations', source: 'git', direct: true, targets: [] };
+    const { controller, service, last } = await setup({
+      installed: vi.fn(async () => [{ ...mine, files: [], mergedFiles: [] }]),
+      info: vi.fn(async (ref: string) => ({
+        ...info,
+        name: 'operations',
+        identity: ref === 'finance-operations@agenteca' ? identity : 'github.com/other/operations',
+      })),
+    });
+    await controller.openPackage('finance-operations@agenteca');
+    expect(last('panel')!.pkg!.installed).toBe(true);
+    for (const action of ['remove', 'update'] as const) {
+      await controller.receive({ type: 'plan', action });
+      expect(service.plan).toHaveBeenLastCalledWith(action, [identity], undefined, []);
+    }
+    await controller.openPackage('operations@agenteca');
+    expect(last('panel')!.pkg!.installed).toBe(false);
+    await controller.receive({ type: 'plan', action: 'install' });
+    expect(service.plan).toHaveBeenLastCalledWith('add', ['operations@agenteca'], undefined, []);
   });
 
   it('gives a link to the installed extensions, and copies it', async () => {

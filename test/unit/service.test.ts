@@ -1,14 +1,16 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { AHUB_VERSION } from '@agenteca/core';
 import { afterAll, describe, expect, it } from 'vitest';
 import { AhubService, ahubCommand, UserError } from '../../src/service';
 
 const require = createRequire(import.meta.url);
 const BIN = path.join(path.dirname(require.resolve('@agenteca/cli')), 'bin.js');
+const AHUB_VERSION = (
+  JSON.parse(readFileSync(path.join(path.dirname(BIN), '..', 'package.json'), 'utf8')) as { version: string }
+).version;
 const created: string[] = [];
 afterAll(async () => {
   await Promise.all(created.map((d) => rm(d, { recursive: true, force: true })));

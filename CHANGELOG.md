@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-24
+
+### Fixed
+
+- **Remove** and **Update** work on the page of an extension opened from the catalog: they always ended with "is not a direct dependency".
+- Installed extensions are recognised by their source, not by their name: a dozen extensions of the catalog were never marked as installed, or were in place of another one.
+
+### Changed
+
+- The included `ahub` is 0.8.1.
+
 ## [0.8.1] - 2026-12-24
 
 ### Fixed

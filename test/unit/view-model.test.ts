@@ -11,6 +11,7 @@ import {
   catalogCards,
   catalogIdentity,
   copyView,
+  installedAs,
   installedCards,
   packageView,
   planView,
@@ -89,6 +90,22 @@ describe('cards of the sidebar', () => {
         action: 'remove',
       },
     ]);
+  });
+
+  it('knows an installed extension by its source, not by its name', () => {
+    const entry = (name: string, source: string) => ({ name, source, registry: 'agenteca' });
+    const cards = catalogCards(
+      [
+        entry('acme-demo', 'Acme/demo#v1.0.0'),
+        entry('demo', 'other/demo'),
+        entry('here', './pkg'),
+        entry('url', 'https://github.com/acme/demo.git'),
+      ] as SearchResultData[],
+      installed,
+    );
+    expect(cards.map((c) => c.action)).toEqual(['installed', 'install', 'installed', 'installed']);
+    expect(installedAs(installed, 'github.com/acme/dep')).toBeUndefined();
+    expect(installedAs(installed, 'local:/abs/pkg', './pkg')?.name).toBe('local');
   });
 
   it('marks catalog packages already installed and keeps their web page', () => {
