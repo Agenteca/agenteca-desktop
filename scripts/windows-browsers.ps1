@@ -17,6 +17,7 @@ $env:DO_NOT_TRACK = '1'
 $env:AGENTECA_NO_UPDATE_CHECK = '1'
 $env:AGENTECA_USER_DATA = "$temp\agenteca-data"
 . "$PSScriptRoot\windows-ui.ps1"
+trap { Save-Screen 'failure'; break }
 
 $linkText = 'Open in the app'
 $missing = '^Nothing opened\?'
@@ -98,9 +99,8 @@ Start-Process $Installer -ArgumentList '/S', '/currentuser' -Wait
 Open-App 'first'
 
 Write-Output '== While the app is open'
-Get-Window $program | Select-Object -First 1 | ForEach-Object { $_.SetFocus() }
-Start-Sleep 2
-Assert-That 'the browser is in front again' ((Get-Front) -eq $program)
+Switch-To $program
+Wait-Until 'the browser in front again' { (Get-Front) -eq $program } 15
 Open-App 'again'
 Assert-That 'the app is still open once' (@(Get-Process Agenteca | Where-Object MainWindowTitle).Count -eq 1)
 

@@ -6,6 +6,7 @@ Add-Type -Namespace Agenteca -Name Mouse -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, System.UIntPtr extra);
 [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
+[DllImport("user32.dll")] public static extern void SwitchToThisWindow(System.IntPtr window, bool altTab);
 '@
 
 function Save-Screen([string]$name) {
@@ -39,8 +40,10 @@ function Find-Button([string]$program, [string]$name) {
   $byName = [System.Windows.Automation.PropertyCondition]::new(
     [System.Windows.Automation.AutomationElement]::NameProperty, $name)
   foreach ($window in @(Get-Window $program)) {
-    $found = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byName)
-    if ($found -and $found.Current.IsEnabled) { return $found }
+    foreach ($found in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $byName)) {
+      # What is not laid out yet, or hidden, has no size.
+      if ($found.Current.IsEnabled -and $found.Current.BoundingRectangle.Width -gt 0) { return $found }
+    }
   }
 }
 # True when a text of the windows of a program matches the pattern.
@@ -61,6 +64,11 @@ function Invoke-Click($element) {
   [Agenteca.Mouse]::mouse_event(2, 0, 0, 0, [System.UIntPtr]::Zero)
   Start-Sleep -Milliseconds 80
   [Agenteca.Mouse]::mouse_event(4, 0, 0, 0, [System.UIntPtr]::Zero)
+}
+# Brings a program in front, as Alt+Tab does.
+function Switch-To([string]$program) {
+  $process = Get-Process $program | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
+  [Agenteca.Mouse]::SwitchToThisWindow($process.MainWindowHandle, $true)
 }
 # The name of the program that has the focus.
 function Get-Front {
