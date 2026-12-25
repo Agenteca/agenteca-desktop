@@ -252,7 +252,8 @@ function selfUpdater(): SelfUpdater {
     },
     // Otherwise it is installed when the app quits, so that the next launch opens the new version.
     install: (now) => {
-      if (now) updater.quitAndInstall();
+      // Silent: the Windows installer asks nothing again, and the app opens by itself afterwards.
+      if (now) updater.quitAndInstall(true, true);
     },
   };
 }

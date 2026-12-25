@@ -32,7 +32,7 @@ jobs:
           $latest, $previous = gh release list --exclude-drafts --exclude-pre-releases --limit 2 --json tagName --jq '.[].tagName'
           gh release download $previous --pattern Agenteca-Setup.exe --dir old
           if ($LASTEXITCODE -ne 0) { throw 'download failed' }
-          scripts/windows-update.ps1 -Installer old\Agenteca-Setup.exe -Expected $latest.TrimStart('v') -Out update
+          scripts/windows-update.ps1 -Installer old\Agenteca-Setup.exe -Expected $latest.TrimStart('v') -Out update -Setup
       - uses: actions/upload-artifact@v4
         if: always()
         with:

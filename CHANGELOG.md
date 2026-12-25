@@ -6,6 +6,7 @@
 
 - Windows: the links of the catalog site open the app as soon as it is installed, without a first launch, and they are removed with it.
 - **At the next launch**, in the question of an update, installs it when the app is closed: until now it did nothing, and the same question came back each time (Windows and AppImage).
+- Windows: **Restart now**, in the same question, installs the update and opens the app again by itself: until now the setup window asked its questions again.
 
 ## [0.8.3] - 2026-12-24
 

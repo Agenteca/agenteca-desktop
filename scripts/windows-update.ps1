@@ -1,12 +1,14 @@
 # Installs a version of the app on a Windows machine, then updates it as a person would, by the
 # buttons of its own questions. Used by windows-update.yml; meant for a throwaway machine.
-#   scripts/windows-update.ps1 -Installer old\Agenteca-Setup.exe -Expected 0.8.3 -Out update [-Later]
+#   scripts/windows-update.ps1 -Installer old\Agenteca-Setup.exe -Expected 0.8.3 -Out update [-Later] [-Setup]
 # -Later also tries "At the next launch": the update is installed when the app is closed.
+# -Setup accepts that "Restart now" opens the setup window, as up to 0.8.3, and presses its buttons.
 param(
   [Parameter(Mandatory)][string]$Installer,
   [Parameter(Mandatory)][string]$Expected,
   [Parameter(Mandatory)][string]$Out,
-  [switch]$Later
+  [switch]$Later,
+  [switch]$Setup
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
@@ -32,23 +34,23 @@ function Wait-Until([string]$what, [scriptblock]$condition, [int]$seconds = 120)
   Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle | Out-String | Write-Host
   throw "${what}: not seen after $seconds s"
 }
-# Presses a button of the app, wherever its question is shown.
-function Invoke-Button([string]$name) {
+# The button of a program that has this name and can be pressed, wherever it is shown.
+function Find-Button([string]$program, [string]$name) {
   $root = [System.Windows.Automation.AutomationElement]::RootElement
   $byName = [System.Windows.Automation.PropertyCondition]::new(
     [System.Windows.Automation.AutomationElement]::NameProperty, $name)
-  $script:button = $null
-  Wait-Until "the button '$name'" {
-    foreach ($id in @((Get-App).Id)) {
-      $ofApp = [System.Windows.Automation.PropertyCondition]::new(
-        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $id)
-      foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $ofApp)) {
-        $found = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byName)
-        if ($found) { $script:button = $found; return $true }
-      }
+  foreach ($process in @(Get-Process $program -ErrorAction SilentlyContinue)) {
+    $ofProgram = [System.Windows.Automation.PropertyCondition]::new(
+      [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+    foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $ofProgram)) {
+      $found = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byName)
+      if ($found -and $found.Current.IsEnabled) { return $found }
     }
-    return $false
   }
+}
+function Invoke-Button([string]$name, [string]$program = 'Agenteca') {
+  $script:button = $null
+  Wait-Until "the button '$name'" { $script:button = Find-Button $program $name; [bool]$script:button }
   Save-Screen ($name.ToLower() -replace '\W+', '-')
   $script:button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
   Write-Host "✓ pressed '$name'"
@@ -70,6 +72,14 @@ Write-Output '== Update, and restart now'
 Install-Old 'update-now'
 Invoke-Button 'Update now'
 Invoke-Button 'Restart now'
+if ($Setup) {
+  Start-Sleep 10
+  if (Get-Process Agenteca-Setup -ErrorAction SilentlyContinue | Where-Object MainWindowTitle) {
+    Write-Output 'the setup window opened: its buttons are pressed'
+    Invoke-Button 'Next >' 'Agenteca-Setup'
+    Invoke-Button 'Finish' 'Agenteca-Setup'
+  }
+}
 Wait-Until "version $Expected" { (Get-Version) -eq $Expected } 180
 Write-Output "✓ the version on the disk is $Expected"
 Wait-Until 'the window of the new version' { Get-App | Where-Object MainWindowTitle } 120
