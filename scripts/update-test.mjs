@@ -2,7 +2,7 @@
 //   node scripts/update-test.mjs config <version> <folder>   writes <folder>.json, the electron-builder
 //     configuration of a copy of the app with that version, which looks for its updates on this machine
 //   node scripts/update-test.mjs serve <folder>              serves that folder to these copies
-import { createReadStream, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 
@@ -18,6 +18,7 @@ if (command === 'config') {
     directories: { ...build.directories, output: folder },
     extraMetadata: { version },
   };
+  mkdirSync(folder, { recursive: true });
   writeFileSync(`${folder}.json`, JSON.stringify(config, null, 2));
 } else if (command === 'serve') {
   createServer((request, response) => {

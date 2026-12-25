@@ -1,7 +1,7 @@
 # Installs a version of the app on a Windows machine, then updates it as a person would, by the
 # buttons of its own questions. Used by windows-update.yml; meant for a throwaway machine.
 #   scripts/windows-update.ps1 -Installer old\Agenteca-Setup.exe -Expected 0.8.3 -Out update [-Later]
-# -Later also tries “At the next launch”: the update is installed when the app is closed.
+# -Later also tries "At the next launch": the update is installed when the app is closed.
 param(
   [Parameter(Mandatory)][string]$Installer,
   [Parameter(Mandatory)][string]$Expected,
@@ -38,7 +38,7 @@ function Invoke-Button([string]$name) {
   $byName = [System.Windows.Automation.PropertyCondition]::new(
     [System.Windows.Automation.AutomationElement]::NameProperty, $name)
   $script:button = $null
-  Wait-Until "the button “$name”" {
+  Wait-Until "the button '$name'" {
     foreach ($id in @((Get-App).Id)) {
       $ofApp = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $id)
@@ -51,7 +51,7 @@ function Invoke-Button([string]$name) {
   }
   Save-Screen ($name.ToLower() -replace '\W+', '-')
   $script:button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-  Write-Host "✓ pressed “$name”"
+  Write-Host "✓ pressed '$name'"
 }
 function Install-Old([string]$data) {
   Start-Process $Installer -ArgumentList '/S', '/currentuser' -Wait
