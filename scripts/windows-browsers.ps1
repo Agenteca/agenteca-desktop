@@ -7,7 +7,7 @@ param(
   [Parameter(Mandatory)][string]$Installer,
   [Parameter(Mandatory)][string]$Out,
   [string]$Page = 'https://agenteca.org/packages/104?lang=en#install-app',
-  [string]$Extension = 'KYC'
+  [string]$Extension = 'Read these KYC documents' # said on its page only, not in the list
 )
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -20,7 +20,7 @@ $env:AGENTECA_USER_DATA = "$temp\agenteca-data"
 trap { Save-Screen 'failure'; break }
 
 $linkText = 'Open in the app'
-$missing = '^Nothing opened\?'
+$missing = '^\s*Nothing opened\?'
 # The program of each browser, and the button of its question before it opens another program.
 $program, $path, $answer = switch ($Browser) {
   'edge' { 'msedge', "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", 'Open' }
@@ -83,24 +83,28 @@ function Open-App([string]$name) {
   $opened = Test-Soon { (Get-Front) -eq 'Agenteca' } 60
   Assert-That "$name`: the app is in front ($([int]$clock.ElapsedMilliseconds) ms after the answer)" $opened
   Assert-That "$name`: the app shows the extension of the page" (Test-Soon { Test-Text 'Agenteca' $Extension } 60)
-  Start-Sleep 6
   Save-Screen "$name-app"
+  Start-Sleep 6
+  Switch-To $program
+  Wait-Until 'the browser in front again' { (Get-Front) -eq $program } 15
+  Start-Sleep 1
+  Save-Screen "$name-page"
   Assert-That "$name`: the page does not say that nothing opened" (-not (Test-Text $program $missing))
 }
 
 Write-Output "== $Browser $((Get-Item $path).VersionInfo.ProductVersion), without the app"
 Start-Process $path -ArgumentList $arguments
+$VerbosePreference = 'Continue'
 Invoke-Link
 Assert-That 'without the app: the page says that nothing opened' (Test-Soon { Test-Text $program $missing } 20)
 Save-Screen 'without-the-app'
+$VerbosePreference = 'SilentlyContinue'
 
 Write-Output '== Once the app is installed'
 Start-Process $Installer -ArgumentList '/S', '/currentuser' -Wait
 Open-App 'first'
 
 Write-Output '== While the app is open'
-Switch-To $program
-Wait-Until 'the browser in front again' { (Get-Front) -eq $program } 15
 Open-App 'again'
 Assert-That 'the app is still open once' (@(Get-Process Agenteca | Where-Object MainWindowTitle).Count -eq 1)
 

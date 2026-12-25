@@ -46,14 +46,24 @@ function Find-Button([string]$program, [string]$name) {
     }
   }
 }
-# True when a text of the windows of a program matches the pattern.
+# True when a text of the windows of a program matches the pattern. Firefox gives the texts of a page
+# only in the raw view.
 function Test-Text([string]$program, [string]$pattern) {
-  $everything = [System.Windows.Automation.Condition]::TrueCondition
-  foreach ($window in @(Get-Window $program)) {
-    foreach ($element in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $everything)) {
-      if ($element.Current.Name -match $pattern -and -not $element.Current.IsOffscreen) { return $true }
+  $request = [System.Windows.Automation.CacheRequest]::new()
+  $request.TreeFilter = [System.Windows.Automation.Automation]::RawViewCondition
+  $request.Add([System.Windows.Automation.AutomationElement]::NameProperty)
+  $request.Add([System.Windows.Automation.AutomationElement]::IsOffscreenProperty)
+  $active = $request.Activate()
+  try {
+    foreach ($window in @(Get-Window $program)) {
+      foreach ($element in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+        if ($element.Cached.Name -match $pattern) {
+          if (-not $element.Cached.IsOffscreen) { return $true }
+          Write-Verbose "out of the screen: $($element.Cached.Name)"
+        }
+      }
     }
-  }
+  } finally { $active.Dispose() }
   return $false
 }
 # Clicks with the mouse in the middle of an element.
