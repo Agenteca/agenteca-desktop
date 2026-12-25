@@ -94,11 +94,9 @@ function Open-App([string]$name) {
 
 Write-Output "== $Browser $((Get-Item $path).VersionInfo.ProductVersion), without the app"
 Start-Process $path -ArgumentList $arguments
-$VerbosePreference = 'Continue'
 Invoke-Link
 Assert-That 'without the app: the page says that nothing opened' (Test-Soon { Test-Text $program $missing } 20)
 Save-Screen 'without-the-app'
-$VerbosePreference = 'SilentlyContinue'
 
 Write-Output '== Once the app is installed'
 Start-Process $Installer -ArgumentList '/S', '/currentuser' -Wait

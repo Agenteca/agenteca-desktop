@@ -57,10 +57,7 @@ function Test-Text([string]$program, [string]$pattern) {
   try {
     foreach ($window in @(Get-Window $program)) {
       foreach ($element in $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
-        if ($element.Cached.Name -match $pattern) {
-          if (-not $element.Cached.IsOffscreen) { return $true }
-          Write-Verbose "out of the screen: $($element.Cached.Name)"
-        }
+        if ($element.Cached.Name -match $pattern -and -not $element.Cached.IsOffscreen) { return $true }
       }
     }
   } finally { $active.Dispose() }
