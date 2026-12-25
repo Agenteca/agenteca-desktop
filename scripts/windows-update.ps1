@@ -1,62 +1,31 @@
 # Installs a version of the app on a Windows machine, then updates it as a person would, by the
 # buttons of its own questions. Used by windows-update.yml; meant for a throwaway machine.
-#   scripts/windows-update.ps1 -Installer old\Agenteca-Setup.exe -Expected 0.8.3 -Out update [-Later] [-Setup]
+#   scripts/windows-update.ps1 -Installer old\Agenteca-Setup.exe -Expected 0.8.3 -Out update [-Later] [-Setup] [-AllUsers]
 # -Later also tries "At the next launch": the update is installed when the app is closed.
 # -Setup accepts that "Restart now" opens the setup window, as up to 0.8.3, and presses its buttons.
+# -AllUsers installs the app for every user of the computer, not only for the current one.
 param(
   [Parameter(Mandatory)][string]$Installer,
   [Parameter(Mandatory)][string]$Expected,
   [Parameter(Mandatory)][string]$Out,
   [switch]$Later,
-  [switch]$Setup
+  [switch]$Setup,
+  [switch]$AllUsers
 )
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
 $temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
-$exe = "$env:LOCALAPPDATA\Programs\Agenteca\Agenteca.exe"
+$scope, $folder = if ($AllUsers) { '/allusers', $env:ProgramFiles } else { '/currentuser', "$env:LOCALAPPDATA\Programs" }
+$exe = "$folder\Agenteca\Agenteca.exe"
+$elsewhere = "$(if ($AllUsers) { "$env:LOCALAPPDATA\Programs" } else { $env:ProgramFiles })\Agenteca\Agenteca.exe"
 $env:DO_NOT_TRACK = '1'
+. "$PSScriptRoot\windows-ui.ps1"
 
 function Get-Version { if (Test-Path $exe) { ((Get-Item $exe).VersionInfo.ProductVersion -split '\.')[0..2] -join '.' } }
 function Get-App { Get-Process Agenteca -ErrorAction SilentlyContinue }
-function Save-Screen([string]$name) {
-  $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $image = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
-  [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
-  $image.Save("$Out\$name.png")
-}
-function Wait-Until([string]$what, [scriptblock]$condition, [int]$seconds = 120) {
-  for ($end = (Get-Date).AddSeconds($seconds); (Get-Date) -lt $end; Start-Sleep -Milliseconds 500) {
-    if (& $condition) { return }
-  }
-  Save-Screen 'failure'
-  Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle | Out-String | Write-Host
-  throw "${what}: not seen after $seconds s"
-}
-# The button of a program that has this name and can be pressed, wherever it is shown.
-function Find-Button([string]$program, [string]$name) {
-  $root = [System.Windows.Automation.AutomationElement]::RootElement
-  $byName = [System.Windows.Automation.PropertyCondition]::new(
-    [System.Windows.Automation.AutomationElement]::NameProperty, $name)
-  foreach ($process in @(Get-Process $program -ErrorAction SilentlyContinue)) {
-    $ofProgram = [System.Windows.Automation.PropertyCondition]::new(
-      [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
-    foreach ($window in $root.FindAll([System.Windows.Automation.TreeScope]::Children, $ofProgram)) {
-      $found = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byName)
-      if ($found -and $found.Current.IsEnabled) { return $found }
-    }
-  }
-}
-function Invoke-Button([string]$name, [string]$program = 'Agenteca') {
-  $script:button = $null
-  Wait-Until "the button '$name'" { $script:button = Find-Button $program $name; [bool]$script:button }
-  Save-Screen ($name.ToLower() -replace '\W+', '-')
-  $script:button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-  Write-Host "✓ pressed '$name'"
-}
 function Install-Old([string]$data) {
-  Start-Process $Installer -ArgumentList '/S', '/currentuser' -Wait
+  Start-Process $Installer -ArgumentList '/S', $scope -Wait
   $script:old = Get-Version
   if (-not $old -or $old -eq $Expected) { throw "unexpected version before the update: $old" }
   Write-Host "installed: $old"
@@ -66,6 +35,7 @@ function Install-Old([string]$data) {
 function Assert-Links {
   $command = (Get-Item -LiteralPath 'HKCU:\Software\Classes\agenteca\shell\open\command').GetValue('')
   if ($command -ne "`"$exe`" `"%1`"") { throw "the agenteca:// links were lost by the update: $command" }
+  if (Test-Path $elsewhere) { throw "the update installed a second copy: $elsewhere" }
 }
 
 Write-Output '== Update, and restart now'
@@ -93,7 +63,7 @@ Wait-Until 'the end of the app' { -not (Get-App) } 30
 if ($Later) {
   Write-Output '== Update, at the next launch'
   $uninstaller = Get-ChildItem (Split-Path $exe) -Filter 'Uninstall*.exe' | Select-Object -First 1
-  Start-Process $uninstaller.FullName -ArgumentList '/S', '/currentuser' -Wait
+  Start-Process $uninstaller.FullName -ArgumentList '/S', $scope -Wait
   Wait-Until 'the uninstallation' { -not (Test-Path $exe) } 60
   Install-Old 'update-later'
   Invoke-Button 'Update now'

@@ -1,0 +1,40 @@
+# Tries "Open in the app", the link of the site that opens the app, in the real browsers of a Windows
+# machine, with scripts/windows-browsers.ps1: the site as it is online, and the latest release.
+# Nothing is published. Runs when the test changes, or by hand.
+name: Windows browsers test
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/windows-browsers.ps1
+      - scripts/windows-ui.ps1
+      - .github/workflows/windows-browsers.yml
+
+permissions:
+  contents: read
+
+jobs:
+  link:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [edge, chrome, firefox]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Click the link of the site
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern Agenteca-Setup.exe --dir dl
+          if ($LASTEXITCODE -ne 0) { throw 'download failed' }
+          scripts/windows-browsers.ps1 -Browser ${{ matrix.browser }} -Installer dl\Agenteca-Setup.exe -Out browsers
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: link-${{ matrix.browser }}
+          path: browsers
+          if-no-files-found: ignore
