@@ -59,12 +59,17 @@ function Test-Soon([scriptblock]$condition, [int]$seconds) {
 }
 function Invoke-Link {
   $script:link = $null
-  Wait-Until "the link '$linkText' in $Browser" { $script:link = Find-Button $program $linkText; [bool]$script:link } 90
-  $pattern = $null
-  if ($link.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$pattern)) {
-    $pattern.ScrollIntoView()
+  # While the page loads, its elements can be replaced: the link must still be there once scrolled to.
+  Wait-Until "the link '$linkText' in $Browser" {
+    $script:link = Find-Button $program $linkText
+    if (-not $link) { return $false }
+    $pattern = $null
+    if ($link.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$pattern)) {
+      $pattern.ScrollIntoView()
+    }
     Start-Sleep 1
-  }
+    $link.Current.BoundingRectangle.Width -gt 0
+  } 90
   Invoke-Click $link
 }
 # Answers the question of the browser with the mouse, then looks at the app and at the page.
