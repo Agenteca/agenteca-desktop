@@ -1,6 +1,7 @@
 # Tries the updates of the app on a real Windows machine, with scripts/windows-update.ps1:
 # - published: the previous release updates itself to the latest one, from GitHub, as for the users;
-# - branch: a copy of this branch updates itself to a later copy, served by the machine itself.
+# - branch: a copy of this branch updates itself to a later copy, served by the machine itself; the app
+#   is installed for the current user, then for every user of the computer.
 # Nothing is published. Runs when the code of the updates changes, or by hand.
 name: Windows update test
 
@@ -13,6 +14,7 @@ on:
       - build/installer.nsh
       - scripts/update-test.mjs
       - scripts/windows-update.ps1
+      - scripts/windows-ui.ps1
       - .github/workflows/windows-update.yml
 
 permissions:
@@ -41,6 +43,10 @@ jobs:
           if-no-files-found: ignore
 
   branch:
+    strategy:
+      fail-fast: false
+      matrix:
+        users: [current, all]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -63,11 +69,11 @@ jobs:
         run: |
           $feed = Start-Process node -ArgumentList 'scripts/update-test.mjs', 'serve', 'release/99.0.0' -NoNewWindow -PassThru
           try {
-            scripts/windows-update.ps1 -Installer release\0.0.1\Agenteca-Setup.exe -Expected 99.0.0 -Out update -Later
+            scripts/windows-update.ps1 -Installer release\0.0.1\Agenteca-Setup.exe -Expected 99.0.0 -Out update -Later -AllUsers:('${{ matrix.users }}' -eq 'all')
           } finally { Stop-Process $feed }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: update-branch
+          name: update-branch-${{ matrix.users }}
           path: update
           if-no-files-found: ignore
