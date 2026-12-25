@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-25
+
+### Changed
+
+- The first installation from a large repository downloads what the package needs only: seconds instead of a minute for the largest ones.
+
+### Fixed
+
+- Removing a package takes away the `opencode.json` created for it.
+
 ## [0.8.4] - 2026-12-25
 
 ### Fixed
