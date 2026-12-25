@@ -82,7 +82,8 @@ const skillFolders = () =>
     .flatMap((folder) => readdirSync(folder).map((name) => path.join(folder, name)))
     .filter((file) => SKILLS.includes(path.basename(file)));
 
-const detail = `document.getElementById('detail').innerText`;
+// Empty as long as the page is not loaded.
+const detail = `(document.getElementById('detail')?.innerText ?? '')`;
 let code = 0;
 try {
   await until('the page of the link that opened the app', `/${CARD}/.test(${detail})`);

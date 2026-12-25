@@ -1,0 +1,73 @@
+# Tries the updates of the app on a real Windows machine, with scripts/windows-update.ps1:
+# - published: the previous release updates itself to the latest one, from GitHub, as for the users;
+# - branch: a copy of this branch updates itself to a later copy, served by the machine itself.
+# Nothing is published. Runs when the code of the updates changes, or by hand.
+name: Windows update test
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - src/main.ts
+      - src/updates.ts
+      - build/installer.nsh
+      - scripts/update-test.mjs
+      - scripts/windows-update.ps1
+      - .github/workflows/windows-update.yml
+
+permissions:
+  contents: read
+
+jobs:
+  published:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update the previous release to the latest one
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $latest, $previous = gh release list --exclude-drafts --exclude-pre-releases --limit 2 --json tagName --jq '.[].tagName'
+          gh release download $previous --pattern Agenteca-Setup.exe --dir old
+          if ($LASTEXITCODE -ne 0) { throw 'download failed' }
+          scripts/windows-update.ps1 -Installer old\Agenteca-Setup.exe -Expected $latest.TrimStart('v') -Out update -Setup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-published
+          path: update
+          if-no-files-found: ignore
+
+  branch:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Two versions of this branch
+        shell: bash
+        run: |
+          npm run build -- --production
+          for version in 0.0.1 99.0.0; do
+            node scripts/update-test.mjs config "$version" "release/$version"
+            npx electron-builder --win nsis --publish never --config "release/$version.json"
+          done
+      - name: Update one to the other
+        shell: pwsh
+        run: |
+          $feed = Start-Process node -ArgumentList 'scripts/update-test.mjs', 'serve', 'release/99.0.0' -NoNewWindow -PassThru
+          try {
+            scripts/windows-update.ps1 -Installer release\0.0.1\Agenteca-Setup.exe -Expected 99.0.0 -Out update -Later
+          } finally { Stop-Process $feed }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-branch
+          path: update
+          if-no-files-found: ignore
