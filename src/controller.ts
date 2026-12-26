@@ -140,17 +140,20 @@ export class Controller {
       return e instanceof Error ? e.message : String(e);
     };
     let error: string | undefined;
-    const [installed, outdated, found, packs] = await Promise.all([
+    const { query } = this.sidebar;
+    const [installed, outdated, found, packs, whole] = await Promise.all([
       this.service.installed().catch((e: unknown) => ((error ??= failure(e)), [])),
       this.service.outdated().catch((e: unknown) => ((error ??= failure(e)), [])),
-      this.service.search(this.sidebar.query).catch((e: unknown) => ((error ??= failure(e)), undefined)),
+      this.service.search(query).catch((e: unknown) => ((error ??= failure(e)), undefined)),
       // Without the packs, the rest of the window works: the search says when the catalog is unreachable.
       this.service.packs().catch(() => []),
+      // A search typed before the first list came: the installed ones need it for their clear names.
+      query && this.directory.length === 0 ? this.service.search('').catch(() => undefined) : undefined,
     ]);
     if (id !== this.loadId) return;
     this.installedData = installed;
     this.results = found?.results ?? [];
-    if (found && !this.sidebar.query) this.directory = found.results;
+    this.directory = (query ? whole : found)?.results ?? this.directory;
     const foundUsages = usages(this.results);
     const usage = foundUsages.some((u) => u.tag === this.sidebar.usage) ? this.sidebar.usage : undefined;
     this.sidebar = {

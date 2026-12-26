@@ -50,7 +50,12 @@ export interface CopySource {
 }
 
 /** Remarks of ahub that say why something the user asked for will not happen. */
-const NOTES = new Set(['PACKAGE_NOTHING_TO_INSTALL', 'SKILL_PATH_UNSUPPORTED', 'SKILL_ALREADY_THERE_NOTICE']);
+const NOTES = new Set([
+  'PACKAGE_NOTHING_TO_INSTALL',
+  'SKILL_PATH_UNSUPPORTED',
+  'SKILL_ALREADY_THERE_NOTICE',
+  'MCP_ADDRESS_MISSING',
+]);
 
 /** Gateway to the CLI: no installation logic here. */
 export class AhubService {
