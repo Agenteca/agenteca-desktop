@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-26
+
+### Fixed
+
+- The files that a skill or a command points to outside its own folder are installed with it: the assistant was sent to files that were not there. Fifteen extensions of the catalog had this problem (`ahub` 0.8.5).
+
 ## [0.8.6] - 2026-12-26
 
 ### Added
