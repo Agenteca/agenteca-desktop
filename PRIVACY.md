@@ -32,7 +32,9 @@ The first time `ahub` would send a count, the app shows what it sends and sends 
 
 ## Credentials
 
-The app asks for no password, token or key. Access to private repositories relies on your existing git configuration; neither the app nor `ahub` reads, stores or sends your credentials itself.
+The app asks for no password, token or key. Access to private repositories relies on your existing git configuration; neither the app nor `ahub` reads or stores those credentials itself.
+
+If you signed in to a server yourself with `ahub login`, in a terminal, `ahub` keeps that sign-in in its settings folder on your computer. It only sends it to that server, to show you its private catalogs, and never to read the public catalog. `ahub logout` removes it.
 
 ## Retention
 
