@@ -169,7 +169,14 @@ try {
   await click('.list .item', CARD);
   await until('the page of the extension', `/${CARD}/.test(${detail})`);
   await click('#detail button', '^Install$');
-  await until('the plan', `!!document.querySelector('#detail .plan')`);
+  await until('the plan, or its question', `!!document.querySelector('#detail .plan')`);
+  // The folder of the assistant was empty once the pack was removed, and went with it: the app asks again.
+  if (/Install for which tools/i.test(await js(detail))) {
+    await click('#detail .plan label', '^Claude Code$');
+    await click('#detail button', '^Continue$');
+    step('with no assistant on the computer, the app asks which one to install for');
+  }
+  await until('the plan', `/Install now/.test(${detail})`);
   await shot('4-plan');
   // This extension has no program and no online service: the plan must not lend it those of another one.
   const said = await js(`document.querySelector('#detail .plan').innerText`);
