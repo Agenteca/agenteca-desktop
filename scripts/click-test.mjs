@@ -121,6 +121,10 @@ try {
   await click('#detail button', '^Install$');
   await until('the plan', `!!document.querySelector('#detail .plan')`);
   await shot('4-plan');
+  // This extension has no program and no online service: the plan must not lend it those of another one.
+  const said = await js(`document.querySelector('#detail .plan').innerText`);
+  if (/online service|Programs? /i.test(said))
+    throw new Error(`the plan announces something that is not of this extension: ${said.slice(0, 600)}`);
   await click('#detail button', '^Install now$');
   await until('the end of the installation', `!!document.querySelector('.notice.ok')`, 180_000);
   await shot('5-installed');

@@ -2,7 +2,7 @@
 
 Browse the Agenteca catalog of extensions for AI assistants (skills, agents, commands, automations, MCP servers), see what each one does, install it and keep it up to date — for Claude Code, Codex, GitHub Copilot, Cursor, OpenCode, Gemini CLI, Antigravity, Qwen Code, Kimi Code, Mistral Vibe and more — in a desktop app.
 
-> Version 0.8.7. Download it from [agenteca.org/download](https://agenteca.org/download), or from the [latest release](https://github.com/Agenteca/agenteca-desktop/releases/latest): `Agenteca-Setup.exe` (Windows), `agenteca_amd64.deb` (Ubuntu, Debian) or `Agenteca-x86_64.AppImage` (other distributions). The Windows installer is not signed yet: Windows SmartScreen warns before the first launch. The app is also being prepared for the Microsoft Store and the Snap Store. Once installed, the app tells you when a new version is out.
+> Version 0.8.8. Download it from [agenteca.org/download](https://agenteca.org/download), or from the [latest release](https://github.com/Agenteca/agenteca-desktop/releases/latest): `Agenteca-Setup.exe` (Windows), `agenteca_amd64.deb` (Ubuntu, Debian) or `Agenteca-x86_64.AppImage` (other distributions). The Windows installer is not signed yet: Windows SmartScreen warns before the first launch. The app is also being prepared for the Microsoft Store and the Snap Store. Once installed, the app tells you when a new version is out.
 
 ## Requirements
 

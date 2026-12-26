@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-26
+
+### Fixed
+
+- In a project received from someone else, the programs and online services that are not on this computer yet are listed before installing. Nothing was said about them: they were taken for already installed (`ahub` 0.8.6).
+
 ## [0.8.7] - 2026-12-26
 
 ### Fixed
