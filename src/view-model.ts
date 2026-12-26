@@ -3,6 +3,7 @@ import type {
   InfoData,
   InstalledPackageData,
   OutdatedPackageData,
+  PackChoiceData,
   PackData,
   SearchResultData,
   SkillsData,
@@ -158,11 +159,30 @@ export function packCards(packs: PackData[]): PackCard[] {
     name: p.name,
     title: p.title,
     description: p.description ?? '',
-    meta: plural(p.count, '{0} extension|{0} extensions'),
+    meta: plural(p.count + (p.offeredCount ?? 0), '{0} extension|{0} extensions'),
   }));
 }
 
-/** The extensions of a link or of a pack: all ticked, except those already installed or unknown to the catalog. */
+/** All a pack offers: the tasks, then the software to connect to; in each, first what it ticks by itself. */
+export function packChoices(pack: PackData): SearchResultData[] {
+  const all = [...(pack.packages ?? []), ...(pack.offered ?? [])];
+  const isApp = (r: SearchResultData) => r.choice?.kind === 'app';
+  return [...all.filter((r) => !isApp(r)), ...all.filter(isApp)];
+}
+
+/** How a pack names one of its extensions: the task it does, or the software it connects to. */
+function choiceText(card: Card, choice: PackChoiceData): Partial<SelectionView['items'][number]> {
+  if (choice.kind === 'app')
+    return { group: 'app', title: choice.brand ?? card.title ?? card.name, description: choice.label ?? '' };
+  return choice.label
+    ? { group: 'task', title: choice.label, description: card.title ?? card.name }
+    : { group: 'task' };
+}
+
+/**
+ * The extensions of a link or of a pack: all ticked, except those a pack only offers, those already
+ * installed and those unknown to the catalog.
+ */
 export function selectionView(
   refs: string[],
   catalog: SearchResultData[],
@@ -171,6 +191,7 @@ export function selectionView(
   ticked: ReadonlyMap<string, boolean> = new Map(),
 ): SelectionView {
   const cards = new Map(catalogCards(catalog, installed).map((c) => [c.ref, c]));
+  const choices = new Map(catalog.map((r) => [`${r.name}@${r.registry}`, r.choice]));
   return {
     mode: 'install',
     items: refs.map((ref) => {
@@ -184,12 +205,14 @@ export function selectionView(
           note: t('Not in your catalogs'),
         };
       const there = card.action === 'installed';
+      const choice = choices.get(ref);
       return {
         ref,
         name: card.name,
         ...titled(card.title),
         description: card.description,
-        checked: !there && (ticked.get(ref) ?? true),
+        ...(choice ? choiceText(card, choice) : {}),
+        checked: !there && (ticked.get(ref) ?? choice?.selected ?? true),
         ...(there ? { note: t('Already installed') } : {}),
       };
     }),
@@ -447,7 +470,10 @@ export function webviewStrings() {
     explore: t('Explore'),
     packsTab: t('Packs'),
     noPack: t('No pack in your catalogs.'),
-    packText: t('Untick what you do not want, then continue.'),
+    packText: t('Choose what you want, then continue.'),
+    packTasks: t('What do you want to do?'),
+    packApps: t('Which software do you use?'),
+    packAppsText: t('Tick only what you already have: you will sign in with your own account.'),
     installedTab: t('My extensions'),
     updatesTab: t('Updates'),
     install: t('Install'),

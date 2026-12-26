@@ -148,12 +148,19 @@ describe('controller of the window', () => {
     const panel = last('panel')!;
     expect(panel.pkg?.name).toBe('pdf');
     expect(panel.plan?.write).toEqual([{ path: '.claude/skills/pdf/SKILL.md', action: 'create' }]);
-    expect(service.plan).toHaveBeenCalledWith('add', ['pdf@agenteca'], undefined, []);
+    expect(service.plan).toHaveBeenCalledWith('add', ['pdf@agenteca'], undefined, [], undefined);
 
     await controller.receive({ type: 'apply', planHash: 'b'.repeat(64) });
     expect(service.apply).not.toHaveBeenCalled();
     await controller.receive({ type: 'apply', planHash: plan.planHash });
-    expect(service.apply).toHaveBeenCalledWith('add', ['pdf@agenteca'], plan.planHash, undefined, []);
+    expect(service.apply).toHaveBeenCalledWith(
+      'add',
+      ['pdf@agenteca'],
+      plan.planHash,
+      undefined,
+      [],
+      undefined,
+    );
     expect(last('panel')).toMatchObject({
       done: 'pdf is installed. Open a new conversation with your assistant to use it.',
       pkg: { installed: true },
@@ -173,7 +180,7 @@ describe('controller of the window', () => {
     await controller.receive({ type: 'act', ref: 'github.com/a/pdf', action: 'remove' });
     expect(service.info).toHaveBeenCalledWith('pdf@agenteca');
     expect(last('panel')!.pkg?.webUrl).toBe('https://agenteca.org/packages/5');
-    expect(service.plan).toHaveBeenCalledWith('remove', ['github.com/a/pdf'], undefined, []);
+    expect(service.plan).toHaveBeenCalledWith('remove', ['github.com/a/pdf'], undefined, [], undefined);
   });
 
   it('refuses to apply a plan blocked by the security check', async () => {
@@ -193,7 +200,7 @@ describe('controller of the window', () => {
     await controller.receive({ type: 'act', ref: 'pdf@agenteca', action: 'install' });
     expect(last('panel')).toMatchObject({ chooseTools: true });
     await controller.receive({ type: 'plan', action: 'install', tools: ['claude'] });
-    expect(service.plan).toHaveBeenLastCalledWith('add', ['pdf@agenteca'], ['claude'], []);
+    expect(service.plan).toHaveBeenLastCalledWith('add', ['pdf@agenteca'], ['claude'], [], undefined);
     expect(last('panel')!.plan).toBeDefined();
   });
 
@@ -252,7 +259,57 @@ describe('controller of the window', () => {
     ]);
     await controller.receive({ type: 'toggle', ref: 'review@agenteca' });
     await controller.receive({ type: 'plan', action: 'install' });
-    expect(service.plan).toHaveBeenCalledWith('add', ['pdf@agenteca'], undefined, []);
+    expect(service.plan).toHaveBeenCalledWith('add', ['pdf@agenteca'], undefined, [], undefined);
+  });
+
+  it('tells the tasks of a pack from its software, and asks the pack how to install them', async () => {
+    const choice = (kind: 'task' | 'app', label: string, selected: boolean, brand?: string) => ({
+      kind,
+      label,
+      selected,
+      connections: kind === 'app',
+      ...(brand ? { brand } : {}),
+    });
+    const marketing = {
+      ...PACK,
+      packages: [{ ...results[0]!, choice: choice('task', 'Préparer une campagne', true) }],
+      offered: [
+        { ...results[1]!, name: 'canva', source: 'c', choice: choice('app', 'Visuels', false, 'Canva') },
+        { ...results[1]!, choice: choice('task', 'Relire', false) },
+      ],
+    };
+    const { controller, service, last } = await setup({ pack: vi.fn(async () => marketing) });
+    await controller.receive({ type: 'ready' });
+    await controller.receive({ type: 'openPack', ref: 'writing@agenteca' });
+    expect(
+      last('panel')!.selection!.items.map((i) => [i.ref, i.group, i.title, i.description, i.checked]),
+    ).toEqual([
+      ['pdf@agenteca', 'task', 'Préparer une campagne', 'pdf', true],
+      ['review@agenteca', 'task', 'Relire', 'review', false],
+      ['canva@agenteca', 'app', 'Canva', 'Visuels', false],
+    ]);
+    // The link of the site: what was ticked there, in place of what the pack ticks.
+    await controller.openLinked({
+      packages: ['review@agenteca', 'canva@agenteca'],
+      pack: 'writing@agenteca',
+    });
+    expect(last('panel')!.selection!.items.map((i) => i.checked)).toEqual([false, true, true]);
+    await controller.receive({ type: 'plan', action: 'install' });
+    const asked = ['review@agenteca', 'canva@agenteca'];
+    expect(service.plan).toHaveBeenLastCalledWith('add', asked, undefined, [], 'writing@agenteca');
+    await controller.receive({ type: 'apply', planHash: plan.planHash });
+    expect(service.apply).toHaveBeenCalledWith(
+      'add',
+      asked,
+      plan.planHash,
+      undefined,
+      [],
+      'writing@agenteca',
+    );
+    // An extension that left the pack since: a selection like any other.
+    await controller.openLinked({ packages: ['pdf@agenteca', 'gone@agenteca'], pack: 'writing@agenteca' });
+    expect(last('panel')!.selection).toMatchObject({ mode: 'install' });
+    expect(last('panel')!.selection!.items.map((i) => i.checked)).toEqual([true, false]);
   });
 
   it('works without the packs when an older catalog has none', async () => {
@@ -270,7 +327,7 @@ describe('controller of the window', () => {
   it('installs the extensions of a link with one plan, for those left ticked', async () => {
     const { controller, service, last } = await setup();
     await controller.receive({ type: 'ready' });
-    await controller.openLinked(['pdf@agenteca', 'review@agenteca', 'gone@agenteca']);
+    await controller.openLinked({ packages: ['pdf@agenteca', 'review@agenteca', 'gone@agenteca'] });
     expect(last('panel')!.selection!.items.map((i) => [i.name, i.checked])).toEqual([
       ['pdf', true],
       ['review', true],
@@ -279,7 +336,13 @@ describe('controller of the window', () => {
     // What the catalog does not know cannot be ticked.
     await controller.receive({ type: 'toggle', ref: 'gone@agenteca' });
     await controller.receive({ type: 'plan', action: 'install' });
-    expect(service.plan).toHaveBeenLastCalledWith('add', ['pdf@agenteca', 'review@agenteca'], undefined, []);
+    expect(service.plan).toHaveBeenLastCalledWith(
+      'add',
+      ['pdf@agenteca', 'review@agenteca'],
+      undefined,
+      [],
+      undefined,
+    );
     expect(last('panel')!.plan).toBeDefined();
     // Another choice: the plan shown no longer matches, it cannot be applied.
     await controller.receive({ type: 'toggle', ref: 'review@agenteca' });
@@ -288,15 +351,22 @@ describe('controller of the window', () => {
     expect(service.apply).not.toHaveBeenCalled();
     await controller.receive({ type: 'plan', action: 'install' });
     await controller.receive({ type: 'apply', planHash: plan.planHash });
-    expect(service.apply).toHaveBeenCalledWith('add', ['pdf@agenteca'], plan.planHash, undefined, []);
+    expect(service.apply).toHaveBeenCalledWith(
+      'add',
+      ['pdf@agenteca'],
+      plan.planHash,
+      undefined,
+      [],
+      undefined,
+    );
     expect(last('panel')!.done).toMatch(/^pdf is installed\./);
   });
 
   it('opens the page of the extension when the link has only one', async () => {
     const { controller, last } = await setup();
-    await controller.openLinked([]);
+    await controller.openLinked({ packages: [] });
     expect(last('panel')).toBeUndefined();
-    await controller.openLinked(['pdf@agenteca']);
+    await controller.openLinked({ packages: ['pdf@agenteca'] });
     expect(last('panel')!.pkg?.name).toBe('pdf');
   });
 
@@ -315,12 +385,12 @@ describe('controller of the window', () => {
     expect(last('panel')!.pkg!.installed).toBe(true);
     for (const action of ['remove', 'update'] as const) {
       await controller.receive({ type: 'plan', action });
-      expect(service.plan).toHaveBeenLastCalledWith(action, [identity], undefined, []);
+      expect(service.plan).toHaveBeenLastCalledWith(action, [identity], undefined, [], undefined);
     }
     await controller.openPackage('operations@agenteca');
     expect(last('panel')!.pkg!.installed).toBe(false);
     await controller.receive({ type: 'plan', action: 'install' });
-    expect(service.plan).toHaveBeenLastCalledWith('add', ['operations@agenteca'], undefined, []);
+    expect(service.plan).toHaveBeenLastCalledWith('add', ['operations@agenteca'], undefined, [], undefined);
   });
 
   it('gives a link to the installed extensions, and copies it', async () => {

@@ -611,7 +611,10 @@ function tickList(
     description: string;
     checked: boolean;
     note?: string;
+    group?: 'task' | 'app';
   }>,
+  /** Number of the first line, when the page has other lists. */
+  first = 0,
 ): HTMLElement {
   return h(
     'ul',
@@ -622,15 +625,15 @@ function tickList(
         {},
         h('input', {
           type: 'checkbox',
-          id: `tick-${i}`,
+          id: `tick-${first + i}`,
           checked: item.checked,
           disabled: item.note !== undefined && !item.checked,
           onchange: () => vscode.postMessage({ type: 'toggle', ref: item.ref }),
         }),
         h(
           'label',
-          { for: `tick-${i}` },
-          icon(item.name),
+          { for: `tick-${first + i}` },
+          icon(item.group === 'app' ? (item.title ?? item.name) : item.name),
           h(
             'span',
             { class: 'body' },
@@ -642,6 +645,20 @@ function tickList(
       ),
     ),
   );
+}
+
+/** A pack that tells tasks from software shows them apart; any other is one list. */
+function packLists(items: SelectionView['items']): Array<HTMLElement | null> {
+  const apps = items.filter((i) => i.group === 'app');
+  const tasks = items.filter((i) => i.group !== 'app');
+  if (apps.length === 0) return [tickList(items)];
+  return [
+    tasks.length > 0 ? h('h3', {}, s.packTasks) : null,
+    tasks.length > 0 ? tickList(tasks) : null,
+    h('h3', {}, s.packApps),
+    h('p', { class: 'muted' }, s.packAppsText),
+    tickList(apps, tasks.length),
+  ];
 }
 
 function selectionBlock(selection: SelectionView): HTMLElement {
@@ -656,7 +673,7 @@ function selectionBlock(selection: SelectionView): HTMLElement {
         { class: selection.description ? 'muted' : 'lead' },
         selection.mode === 'pack' ? s.packText : s.selectionText,
       ),
-      tickList(selection.items),
+      ...packLists(selection.items),
       h(
         'div',
         { class: 'actions end' },

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { InstalledPackageData, PackData, SearchResultData, SkillsData } from '@agenteca/cli/client';
 import { plural, t } from './l10n';
+import type { Link } from './deeplink';
 import type {
   ContextState,
   FromWebview,
@@ -20,6 +21,7 @@ import {
   copyView,
   installedCards,
   packCards,
+  packChoices,
   packageView,
   planView,
   selectionView,
@@ -254,8 +256,9 @@ export class Controller {
   }
 
   /** What a link of the site asks for: one extension, or several to install with one plan. */
-  async openLinked(refs: string[]): Promise<void> {
+  async openLinked({ packages: refs, pack }: Link): Promise<void> {
     if (refs.length === 0) return;
+    if (pack) return this.openPack(pack, refs);
     if (refs.length === 1) return this.openPackage(refs[0]!);
     const id = this.leave();
     this.selection = { mode: 'install', refs, ticks: new Map() };
@@ -264,8 +267,11 @@ export class Controller {
     await this.readDirectory(id);
   }
 
-  /** Shows a pack: its extensions, ticked, to install with one plan. */
-  async openPack(ref: string): Promise<void> {
+  /**
+   * Shows a pack: what it offers, to install with one plan. `wanted`: what the user already ticked on
+   * the site, in place of what the pack ticks by itself.
+   */
+  async openPack(ref: string, wanted?: string[]): Promise<void> {
     const id = this.leave();
     const card = this.sidebar.packs.find((p) => p.ref === ref);
     this.panel = { title: card?.title ?? ref, busy: t('Reading the catalog…') };
@@ -275,13 +281,20 @@ export class Controller {
         this.service.pack(ref),
         this.service.installed().catch(() => []),
       ]);
-      if (id !== this.panelId || !pack) return;
+      if (id !== this.panelId) return;
+      const packages = pack ? packChoices(pack) : [];
+      const refs = packages.map((p) => `${p.name}@${p.registry}`);
+      // The pack changed since the link was made: its extensions are still shown, as any selection.
+      if (wanted?.some((r) => !refs.includes(r))) return await this.openLinked({ packages: wanted });
+      if (!pack) return;
       this.installedData = installed;
-      const refs = (pack.packages ?? []).map((p) => `${p.name}@${p.registry}`);
-      this.selection = { mode: 'install', refs, ticks: new Map(), pack };
+      const ticks = new Map(wanted && refs.map((r) => [r, wanted.includes(r)] as const));
+      this.selection = { mode: 'install', refs, ticks, pack: { ...pack, packages } };
       this.setPanel({ busy: undefined, title: pack.title, selection: this.selected() });
     } catch (e) {
-      if (id === this.panelId) this.fail(e);
+      if (id !== this.panelId) return;
+      if (wanted) await this.openLinked({ packages: wanted });
+      else this.fail(e);
     }
   }
 
@@ -369,6 +382,12 @@ export class Controller {
     return [this.kind === 'add' ? this.open.ref : (this.open.identity ?? this.open.ref)];
   }
 
+  /** The pack that says how its extensions are installed, when they come from one. */
+  private pack(): string | undefined {
+    const pack = this.selection?.pack;
+    return pack?.packages?.some((p) => p.choice) ? `${pack.name}@${pack.registry}` : undefined;
+  }
+
   /** What the plan is about: the open extension, or what is ticked. */
   private asked(): Asked[] {
     if (this.panel?.pkg) return [this.panel.pkg];
@@ -394,7 +413,7 @@ export class Controller {
       const plan =
         this.kind === 'copy'
           ? await this.service.planCopy(source!, this.overwrite)
-          : await this.service.plan(this.kind, this.packages(), this.tools, this.overwrite);
+          : await this.service.plan(this.kind, this.packages(), this.tools, this.overwrite, this.pack());
       if (id !== this.panelId) return;
       this.setPanel({
         busy: undefined,
@@ -441,7 +460,14 @@ export class Controller {
       const done =
         this.kind === 'copy'
           ? await this.service.applyCopy(source!, planHash, this.overwrite)
-          : await this.service.apply(this.kind, this.packages(), planHash, this.tools, this.overwrite);
+          : await this.service.apply(
+              this.kind,
+              this.packages(),
+              planHash,
+              this.tools,
+              this.overwrite,
+              this.pack(),
+            );
       this.overwrite = [];
       if (id === this.panelId)
         this.setPanel({

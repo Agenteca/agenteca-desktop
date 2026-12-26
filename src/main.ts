@@ -17,7 +17,7 @@ import {
 } from 'electron';
 import { AppImageUpdater, NsisUpdater } from 'electron-updater';
 import { Controller } from './controller';
-import { LINK_SCHEME, packagesFromArgs, packagesFromLink } from './deeplink';
+import { LINK_SCHEME, linkFromArgs, readLink } from './deeplink';
 import { ahubLanguage, t, useLanguage } from './l10n';
 import { MENU_ENTRY, type MenuRuntime, menuState, offerMenuEntry, writeEntry } from './menu-entry';
 import { isMessage } from './messages';
@@ -182,10 +182,10 @@ async function main(): Promise<void> {
     if (win?.isMinimized()) win.restore();
     win?.focus();
     // A link of the site opened while the app runs: its extensions are shown, nothing is installed.
-    void controller.openLinked(packagesFromArgs(args));
+    void controller.openLinked(linkFromArgs(args));
   });
   await win.loadURL(`${SCHEME}://${HOST}/index.html`);
-  void controller.openLinked(packagesFromArgs(process.argv));
+  void controller.openLinked(linkFromArgs(process.argv));
 
   if (screenshot !== undefined) await takeScreenshot(controller, screenshot || 'screenshot.png');
   else setTimeout(() => void offerMenu(settings).then(() => checkForUpdate(settings)), 5000);
@@ -290,7 +290,7 @@ async function takeScreenshot(controller: Controller, file: string): Promise<voi
   const open = process.env.AGENTECA_OPEN;
   if (open) {
     // A link of the site, `share`, `copy`, `updates` or the reference of an extension.
-    if (open.startsWith(`${LINK_SCHEME}:`)) await controller.openLinked(packagesFromLink(open));
+    if (open.startsWith(`${LINK_SCHEME}:`)) await controller.openLinked(readLink(open));
     else if (open === 'share') await controller.receive({ type: 'share' });
     else if (open === 'copy') await controller.receive({ type: 'copySkills' });
     else if (open === 'packs') await controller.receive({ type: 'tab', tab: 'packs' });

@@ -174,6 +174,8 @@ export interface SelectionView {
     checked: boolean;
     /** Why it cannot be ticked: already installed, not in the catalog. */
     note?: string;
+    /** In a pack: something to have done, or a software to connect to. */
+    group?: 'task' | 'app';
   }>;
   /** Address of the selection on the catalog site (to share). */
   url?: string;
