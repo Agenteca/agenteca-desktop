@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-26
+
+### Added
+
+- The private catalogs of a server you added to `ahub`: once signed in to it (`ahub login --registry <name>`, in a terminal), its extensions appear with those of the public catalog (`ahub` 0.10.1).
+
+### Fixed
+
+- Extensions kept in a private repository install with the sign-ins that git has already saved on the computer. When there is none, the message says what to do.
+- Repositories in a GitLab subgroup, in Azure DevOps or on a Bitbucket server of a company were not found.
+- The page of an installed extension that came from a private repository opens, and the catalog shows it as installed.
+
 ## [0.9.0] - 2026-12-26
 
 ### Added

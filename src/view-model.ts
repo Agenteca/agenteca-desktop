@@ -58,8 +58,11 @@ export const versionLabel = (p: { resolvedTag?: string; version?: string; commit
 export function catalogIdentity(source: string): string {
   const bare = source
     .replace(/#.*$/, '')
-    .replace(/^https?:\/\//, '')
-    .replace(/\.git$/, '')
+    .replace(/^(https?|ssh):\/\/([^/@]*@)?/, '')
+    .replace(/^git@([^/:]+):/, '$1/')
+    .replace(/^([^/:]+):\d+\//, '$1/')
+    // Followed by a folder, where a GitLab subgroup needs it to say where the repository ends.
+    .replace(/\.git(?=\/|$)/, '')
     .toLowerCase();
   if (/^(\.{0,2}\/|~|[a-z]:)/.test(bare)) return `local:${bare}`;
   return /^[^/]*\.[^/]*\//.test(bare) ? bare : `github.com/${bare}`;

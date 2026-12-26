@@ -3,6 +3,8 @@
 // The app must run with `--remote-debugging-port=<port>`, in English, opened by the link of LINK_COLD.
 // Without a command, the second link goes through the system (`rundll32`, Windows only).
 // It installs part of a pack, then an extension, for the current user, checks the files and removes them.
+// AGENTECA_PRIVATE='<words to search>|<title>|<skill>' also installs and removes an extension of a private
+// catalog, for which `ahub` is already signed in.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -195,6 +197,35 @@ try {
   if (left.length > 0) throw new Error(`skills still on the disk: ${left.join(', ')}`);
   await shot('7-removed');
   step('removed by clicks: nothing of it is left on the disk');
+
+  if (process.env.AGENTECA_PRIVATE) {
+    const [words, title, skill] = process.env.AGENTECA_PRIVATE.split('|');
+    const file = path.join(homedir(), '.claude', 'skills', skill, 'SKILL.md');
+    await click('.tabs button, [role=tab], button', '^Explore$');
+    await click('input[type=search]', '');
+    await js(`document.querySelector('input[type=search]').select()`);
+    await send('Input.insertText', { text: words });
+    await until(
+      'the private extension',
+      `[...document.querySelectorAll('.list .item')].some((e) => /${title}/i.test(e.innerText))`,
+    );
+    await click('.list .item', title);
+    await until('its page', `/${title}/i.test(${detail})`);
+    await shot('8-private');
+    await click('#detail button', '^Install$');
+    await until('the plan, or its question', `!!document.querySelector('#detail .plan')`);
+    if (/Install for which tools/i.test(await js(detail))) {
+      await click('#detail .plan label', '^Claude Code$');
+      await click('#detail button', '^Continue$');
+    }
+    await click('#detail button', '^Install now$');
+    await until('the end of the installation', `!!document.querySelector('.notice.ok')`, 180_000);
+    await shot('9-private-installed');
+    if (!existsSync(file)) throw new Error(`the private skill is not on the disk: ${file}`);
+    await remove(title);
+    if (existsSync(file)) throw new Error(`the private skill is still on the disk: ${file}`);
+    step('an extension of a private catalog installed, then removed, by clicks');
+  }
 } catch (error) {
   console.log(`✗ ${error.message}`);
   code = 1;

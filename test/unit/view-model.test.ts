@@ -454,6 +454,12 @@ describe('several extensions at once', () => {
   it('finds the identity of a catalog entry once installed', () => {
     expect(catalogIdentity('Acme/demo/skills/pdf#v1')).toBe('github.com/acme/demo/skills/pdf');
     expect(catalogIdentity('gitlab.com/acme/demo')).toBe('gitlab.com/acme/demo');
+    for (const source of [
+      'git.example.com/acme/team/tools.git/skills/pdf#v1',
+      'https://git.example.com:8443/acme/team/tools.git/skills/pdf',
+      'ssh://git@git.example.com:7999/acme/team/tools.git/skills/pdf',
+    ])
+      expect(catalogIdentity(source)).toBe('git.example.com/acme/team/tools/skills/pdf');
   });
 
   it('ticks the extensions of a link, except those installed or unknown', () => {
