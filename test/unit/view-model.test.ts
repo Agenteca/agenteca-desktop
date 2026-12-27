@@ -8,11 +8,13 @@ import type {
 } from '@agenteca/cli/client';
 import { describe, expect, it } from 'vitest';
 import {
+  accountView,
   catalogCards,
   catalogIdentity,
   copyView,
   installedAs,
   installedCards,
+  limitLines,
   packageView,
   planView,
   selectionView,
@@ -106,6 +108,56 @@ describe('cards of the sidebar', () => {
     expect(cards.map((c) => c.action)).toEqual(['installed', 'install', 'installed', 'installed']);
     expect(installedAs(installed, 'github.com/acme/dep')).toBeUndefined();
     expect(installedAs(installed, 'local:/abs/pkg', './pkg')?.name).toBe('local');
+  });
+
+  it('names an extension of a private space as ahub takes it, and knows it once installed', () => {
+    const invoices = {
+      name: 'invoices',
+      registry: 'acme-1a2b3c4d',
+      source: 'space:https://agenteca.org/acme-1a2b3c4d/12',
+      space: { slug: 'acme-1a2b3c4d', name: 'Acme' },
+      reference: 'space:acme-1a2b3c4d/12',
+    };
+    for (const source of ['space:agenteca.org/acme-1a2b3c4d/12', 'space:http://127.0.0.1:18082/acme/12']) {
+      const there = [{ ...installed[0]!, name: 'invoices', identity: source, source: 'space' as const }];
+      expect(catalogCards([{ ...invoices, source }], there)).toEqual([
+        expect.objectContaining({ ref: 'space:acme-1a2b3c4d/12', space: 'Acme', action: 'installed' }),
+      ]);
+      // It has no number in the public catalog: it stays out of a link to share.
+      expect(
+        shareView(there, [{ ...invoices, source, webUrl: 'https://x/spaces/a/extensions/12' }], new Set()),
+      ).toEqual({ mode: 'share', items: [], left: ['invoices'] });
+    }
+    expect(catalogCards([invoices], [])[0]!.action).toBe('install');
+  });
+
+  it('says what the private spaces let the user install, and who can change it', () => {
+    const acme = { space: 'acme-1a2b3c4d', name: 'Acme', rule: 'accepted' as const };
+    expect(limitLines()).toEqual([]);
+    expect(limitLines([acme], 390)).toEqual([
+      'Your private space “Acme” only lets you install the extensions it has accepted. 390 extensions are not shown.',
+    ]);
+    expect(limitLines([{ ...acme, rule: 'nothing' }])[0]).toContain('only lets you install its own');
+    const view = accountView({
+      accounts: [
+        { url: 'https://git.example', login: 'bob', registry: 'git-example' },
+        { url: 'https://agenteca.org', login: 'bob', registry: 'agenteca' },
+      ],
+      spaces: [
+        { slug: 's', name: 'Acme', role: 'member', url: 'https://agenteca.org', publicCatalog: 'nothing' },
+      ],
+      unread: ['Down.'],
+    });
+    expect(view).toEqual({
+      signedIn: true,
+      problem: 'Down.',
+      accounts: [
+        { login: 'bob', registry: 'agenteca' },
+        { login: 'bob', registry: 'git-example', where: 'git.example' },
+      ],
+      spaces: [{ name: 'Acme', role: 'Member', rule: 'You can only install the extensions of the space.' }],
+    });
+    expect(accountView({ accounts: [], spaces: [] }).signedIn).toBe(false);
   });
 
   it('marks catalog packages already installed and keeps their web page', () => {
@@ -237,6 +289,22 @@ describe('package panel', () => {
       { path: 'logo.png', size: 9 },
     ]);
     expect(view.webUrl).toBe('https://agenteca.example/packages/1');
+  });
+
+  it('says which private space it comes from, or which one refuses it', () => {
+    const base = {
+      name: 'x',
+      dep: 'acme/x',
+      contents: { skills: [], agents: [], commands: [], instructions: [], hooks: [], mcpServers: [] },
+      mcpServers: [],
+      scan: { blocked: false, summary: { critical: 0, warning: 0, info: 0 }, findings: [] },
+      files: [],
+    } as unknown as InfoData;
+    const space = { slug: 'acme-1a2b3c4d', name: 'Acme' };
+    expect(packageView({ ...base, space }, 'x', false)).toMatchObject({ space: 'Acme' });
+    const refused = { space: space.slug, name: 'Acme', rule: 'accepted' as const };
+    expect(packageView({ ...base, refused }, 'x', false).refused).toContain('An administrator of the space');
+    expect(packageView(base, 'x', false)).not.toHaveProperty('refused');
   });
 
   it('never says that nothing runs when there are scripts or a service', () => {

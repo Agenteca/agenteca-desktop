@@ -25,6 +25,13 @@ describe('messages of the window', () => {
       { type: 'copyTools', from: 'claude', to: ['codex', 'gemini'] },
       { type: 'toggle', ref: 'pdf@agenteca' },
       { type: 'plan', action: 'copy' },
+      { type: 'settings' },
+      { type: 'signIn' },
+      { type: 'cancelSignIn' },
+      { type: 'openGitHub' },
+      { type: 'readSpaces' },
+      { type: 'signOut' },
+      { type: 'signOut', registry: 'agenteca' },
       // Every tool at once: more than the five main ones.
       { type: 'plan', action: 'install', tools: TOOLS.map((x) => x.id) },
     ])
@@ -45,6 +52,7 @@ describe('messages of the window', () => {
       { type: 'constructor' },
       { type: 'useProject', path: 42 },
       { type: 'apply' },
+      { type: 'signOut', registry: 7 },
       { type: 'act', ref: 'pdf', action: 'copy' },
       { type: 'copyTools', from: 'emacs', to: [] },
       { type: 'copyExample', index: -1 },

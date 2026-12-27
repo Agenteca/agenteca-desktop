@@ -56,7 +56,21 @@ const NOTES = new Set([
   'SKILL_ALREADY_THERE_NOTICE',
   'RENAMED_NOTICE',
   'MCP_ADDRESS_MISSING',
+  // Held by a private space of the user: not updated, or not for one more tool.
+  'UPDATE_NOT_ACCEPTED',
+  'TARGET_NOT_ACCEPTED',
 ]);
+
+/** Why the private spaces of the user could not be read. */
+function unreadSpaces(env: Envelope<unknown>): string[] {
+  return env.warnings.flatMap((w) =>
+    w.code === 'SIGN_IN_EXPIRED'
+      ? [t('Your sign-in is no longer valid: sign in again, in Settings, to use your private space.')]
+      : w.code === 'SPACE_NOT_READ'
+        ? [t('Your private space cannot be reached: {0}', [w.message])]
+        : [],
+  );
+}
 
 /** Gateway to the CLI: no installation logic here. */
 export class AhubService {
@@ -107,8 +121,10 @@ export class AhubService {
   async outdated() {
     return this.data(await this.unwrap((c) => c.outdated({ global: this.global }))).packages;
   }
+  /** `unread`: why a private space of the user could not be read. */
   async search(query: string) {
-    return this.data(await this.unwrap((c) => c.search(query), false));
+    const env = await this.unwrap((c) => c.search(query), false);
+    return { ...this.data(env), unread: unreadSpaces(env) };
   }
   /** The packs of the catalogs: ready-made sets of extensions for a job. */
   async packs() {
@@ -196,6 +212,24 @@ export class AhubService {
       );
     const notices = env.warnings.filter((w) => w.code === 'INSTALL_COUNT_NOTICE').map((w) => w.message);
     return { ...env.data!, notices };
+  }
+
+  /** The account and its private spaces. Without `ask`, only the servers where there was one are asked. */
+  async spaces(ask = false) {
+    const env = await this.unwrap((c) => c.spaces({ known: !ask }), false);
+    return { ...this.data(env), unread: unreadSpaces(env) };
+  }
+  /** A code to enter on GitHub; `finishLogin` then waits for the agreement of the user. */
+  async beginLogin() {
+    const { code } = this.data(await this.unwrap((c) => c.beginLogin(), false));
+    if (!code) throw new UserError(t('Unknown error'), 'INTERNAL');
+    return code;
+  }
+  async finishLogin(signal: AbortSignal) {
+    return this.data(await this.unwrap((c) => c.finishLogin({ signal }), false));
+  }
+  async logout(registry?: string) {
+    return this.data(await this.unwrap((c) => c.logout(registry ? { registry } : {}), false));
   }
 
   /** Turns the anonymous install counts of ahub on or off. */

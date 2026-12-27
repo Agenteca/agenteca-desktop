@@ -5,6 +5,12 @@
 // It installs part of a pack, then an extension, for the current user, checks the files and removes them.
 // AGENTECA_PRIVATE='<words to search>|<title>|<skill>' also installs and removes an extension of a private
 // catalog, for which `ahub` is already signed in.
+// AGENTECA_SPACE='<JSON>' tries a private space instead of all that, with a server that stands in for GitHub:
+//   link      the extension of the space, by which the app was opened, nobody being signed in
+//   title, skill   its title in the window, and its folder once installed
+//   agree     address to call in place of the agreement of the user on GitHub
+//   login, space   what the settings then show
+//   refused   an extension of the public catalog that the space does not accept
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -110,8 +116,77 @@ const remove = async (title) => {
     180_000,
   );
 };
+const installNow = async () => {
+  await until('the plan, or its question', `!!document.querySelector('#detail .plan')`);
+  if (/Install for which tools/i.test(await js(detail))) {
+    await click('#detail .plan label', '^Claude Code$');
+    await click('#detail button', '^Continue$');
+  }
+  await click('#detail button', '^Install now$');
+  await until('the end of the installation', `!!document.querySelector('.notice.ok')`, 180_000);
+};
+const buttons = () =>
+  js(`[...document.querySelectorAll('#detail button')].map((e) => e.innerText.trim()).join('|')`);
+
+/** Someone of a company: signs in, installs from the private space, and meets what it does not accept. */
+async function privateSpace({ title, skill, agree, login, space, refused }) {
+  const file = path.join(homedir(), '.claude', 'skills', skill, 'SKILL.md');
+  await until('the question of the link', `/comes from a private space/.test(${detail})`);
+  await shot('s1-sign-in-asked');
+  await click('#detail button', '^Sign in$');
+  await until('the code', `!!document.querySelector('#detail .code')`);
+  await shot('s2-code');
+  await click('#detail button', '^Copy the code and open GitHub');
+  await fetch(agree);
+  await until('the extension, once signed in', `/Install/.test(${detail}) && /${title}/i.test(${detail})`);
+  await shot('s3-extension');
+  if (!new RegExp(`Private space: ${space}`).test(await js(detail)))
+    throw new Error('the page does not say which space the extension comes from');
+  step('signed in from the app, which then shows the extension of the link');
+  await click('#detail button', '^Install$');
+  await installNow();
+  if (!existsSync(file)) throw new Error(`the skill of the space is not on the disk: ${file}`);
+  await shot('s4-installed');
+  step('installed from the private space, by clicks');
+
+  await click('.tabs button, [role=tab], button', '^Explore$');
+  await until('the rule of the space', `/only lets you install/.test(document.body.innerText)`);
+  await shot('s5-explore');
+  openLink(`agenteca://open?package=${refused}`);
+  await until('why it cannot be installed', `/you cannot install it/.test(${detail})`);
+  await shot('s6-refused');
+  if (/(^|\|)Install(\||$)/.test(await buttons())) throw new Error('“Install” is offered for a refused one');
+  step(`${refused} is explained, and not offered`);
+
+  await click('#top button', '^Settings$');
+  await until('the account', `new RegExp('Signed in as ${login}[^]*${space}').test(${detail})`);
+  await shot('s7-settings');
+  await click('#detail button', '^Look again$');
+  await until('the account, read again', `new RegExp('Signed in as ${login}[^]*${space}').test(${detail})`);
+  await remove(title);
+  if (existsSync(file)) throw new Error(`the skill of the space is still on the disk: ${file}`);
+  step('removed by clicks');
+  await click('#top button', '^Settings$');
+  await click('#detail button', '^Sign out$');
+  await until('the end of the sign-out', `/needs no account/.test(${detail})`);
+  await click('.tabs button, [role=tab], button', '^Explore$');
+  await until('the whole catalog', `!/only lets you install/.test(document.body.innerText)`);
+  await shot('s8-signed-out');
+  step('signed out: the rule of the space no longer applies');
+}
+
 let code = 0;
 try {
+  if (process.env.AGENTECA_SPACE) await privateSpace(JSON.parse(process.env.AGENTECA_SPACE));
+  else await everything();
+} catch (error) {
+  console.log(`✗ ${error.message}`);
+  code = 1;
+}
+await Promise.race([send('Browser.close'), sleep(3000)]);
+process.exit(code);
+
+async function everything() {
   await until('the page of the link that opened the app', `/${CARD}/.test(${detail})`);
   await shot('1-link-cold');
   step(`the app opened by a link shows its extension (${LINK_COLD})`);
@@ -254,9 +329,4 @@ try {
     if (existsSync(file)) throw new Error(`the private skill is still on the disk: ${file}`);
     step('an extension of a private catalog installed, then removed, by clicks');
   }
-} catch (error) {
-  console.log(`✗ ${error.message}`);
-  code = 1;
 }
-await Promise.race([send('Browser.close'), sleep(3000)]);
-process.exit(code);

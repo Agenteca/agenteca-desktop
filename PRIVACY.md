@@ -6,7 +6,7 @@ This policy covers the Agenteca desktop app for Windows and Linux (this reposito
 
 ## In short
 
-The app has no account and no telemetry, and sends no crash reports. At start, it asks GitHub whether a newer version exists. To show the catalog, it asks the catalogs for packages. When you install or update a package listed in an Agenteca catalog, `ahub` tells that catalog the package name, its version and the target tool, so that installs can be counted: no identifier, no IP address kept, nothing about your project. You can turn this off.
+The app needs no account, has no telemetry, and sends no crash reports. You can sign in, only to use the private space of your company. At start, it asks GitHub whether a newer version exists. To show the catalog, it asks the catalogs for packages. When you install or update a package listed in an Agenteca catalog, `ahub` tells that catalog the package name, its version and the target tool, so that installs can be counted: no identifier, no IP address kept, nothing about your project. You can turn this off.
 
 ## What stays on your computer
 
@@ -16,13 +16,14 @@ The app has no account and no telemetry, and sends no crash reports. At start, i
 
 ## Network requests
 
-| Destination                                                                      | When                                                                                                                                 | What it receives                                                                                                                            |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| The Agenteca catalog (`agenteca.org`) and the catalogs you added to `ahub`       | When the app shows the catalog, or you search or open a package                                                                      | Your search words, the names of the packages you open, your IP address                                                                      |
-| The Agenteca catalog that lists a package you install or update                  | After an installation or update, unless install counts are off                                                                       | The package name, its version, the target tool, your IP address (used for one day in memory to count one computer once, never written down) |
-| The git hosts of the packages (for example GitHub)                               | When you open, install or update a package                                                                                           | The repository requested, your IP address, and the credentials of your own git configuration for private repositories                       |
-| GitHub (`api.github.com`, `github.com`)                                          | A few seconds after the app starts, unless it comes from the Microsoft Store or the Snap Store, or `AGENTECA_NO_UPDATE_CHECK` is set | The request for the latest version of the app, your IP address. The new version is downloaded from GitHub only after you choose to update   |
-| The page you open with a link of the app (a package page, the Git download page) | When you click it                                                                                                                    | What your browser sends to any website                                                                                                      |
+| Destination                                                                          | When                                                                                                                                 | What it receives                                                                                                                            |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Agenteca catalog (`agenteca.org`) and the catalogs you added to `ahub`           | When the app shows the catalog, or you search or open a package                                                                      | Your search words, the names of the packages you open, your IP address                                                                      |
+| The Agenteca catalog (`agenteca.org`), once you signed in and are in a private space | When the app shows the catalog, or you open, install or update a package                                                             | Your sign-in, the extensions of the space you read or install. It records who read or installed which extension of the space                |
+| The Agenteca catalog that lists a package you install or update                      | After an installation or update, unless install counts are off                                                                       | The package name, its version, the target tool, your IP address (used for one day in memory to count one computer once, never written down) |
+| The git hosts of the packages (for example GitHub)                                   | When you open, install or update a package                                                                                           | The repository requested, your IP address, and the credentials of your own git configuration for private repositories                       |
+| GitHub (`api.github.com`, `github.com`)                                              | A few seconds after the app starts, unless it comes from the Microsoft Store or the Snap Store, or `AGENTECA_NO_UPDATE_CHECK` is set | The request for the latest version of the app, your IP address. The new version is downloaded from GitHub only after you choose to update   |
+| The page you open with a link of the app (a package page, the Git download page)     | When you click it                                                                                                                    | What your browser sends to any website                                                                                                      |
 
 The git hosts and the catalogs you add handle that information under their own privacy policies. The Agenteca catalog handles it as described on <https://agenteca.org/privacy>.
 
@@ -32,9 +33,9 @@ The first time `ahub` would send a count, the app shows what it sends and sends 
 
 ## Credentials
 
-The app asks for no password, token or key. Access to private repositories relies on your existing git configuration; neither the app nor `ahub` reads or stores those credentials itself.
+The app asks for no password or key. Access to private repositories relies on your existing git configuration; neither the app nor `ahub` reads or stores those credentials itself.
 
-If you signed in to a server yourself with `ahub login`, in a terminal, `ahub` keeps that sign-in in its settings folder on your computer. It only sends it to that server, to show you its private catalogs, and never to read the public catalog. `ahub logout` removes it.
+**Signing in is optional.** “Settings”, then “Sign in” shows a code that you enter on GitHub (`ahub login` does the same in a terminal). GitHub then tells the Agenteca catalog which account you have, with no access to your repositories. `ahub` keeps that sign-in in its settings folder on your computer, in a file that only you can read. It sends it to that server only, to read your private spaces and private catalogs, and never to read the public catalog of agenteca.org. “Sign out” (or `ahub logout`) removes it, with the copies of what came from your private spaces.
 
 ## Retention
 

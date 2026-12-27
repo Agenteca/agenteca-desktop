@@ -15,11 +15,14 @@ import { type AhubService, type ChangeKind, type CopySource, UserError } from '.
 import { type Asked, called } from './plain';
 import type { Settings } from './settings';
 import {
+  accountView,
   catalogCards,
   catalogIdentity,
+  catalogRef,
   installedAs,
   copyView,
   installedCards,
+  limitLines,
   packCards,
   packChoices,
   packageView,
@@ -67,6 +70,7 @@ export class Controller {
     installed: [],
     updates: [],
     warnings: [],
+    limits: [],
   };
   private panel: PanelState | null = null;
   /** The page that is open; `identity` is what the project calls the extension, whatever its catalog calls it. */
@@ -84,6 +88,10 @@ export class Controller {
   /** The whole catalog, read at the start: descriptions and pages of the installed extensions. */
   private directory: SearchResultData[] = [];
   private installedData: InstalledPackageData[] = [];
+  /** A sign-in under way: the code shown to the user, and the wait for their agreement on GitHub. */
+  private signing: { code?: { text: string; url: string }; wait: AbortController } | undefined;
+  /** The extension of a private space that was asked for before signing in. */
+  private wanted: string | undefined;
   private loadId = 0;
   private panelId = 0;
 
@@ -168,7 +176,11 @@ export class Controller {
       installed: installedCards(installed, this.directory),
       updates: updateCards(outdated, this.directory),
       catalog: [],
-      warnings: found?.failures.map((f) => `${f.registry}: ${f.message}`) ?? [],
+      warnings: [
+        ...(found?.unread ?? []),
+        ...(found?.failures.map((f) => `${f.registry}: ${f.message}`) ?? []),
+      ],
+      limits: limitLines(found?.limits, found?.hidden),
     };
     if (!error) delete this.sidebar.error;
     this.sidebar.catalog = this.filtered();
@@ -208,7 +220,7 @@ export class Controller {
     this.post({ type: 'panel', state: this.panel });
     try {
       const [info, installed] = await Promise.all([
-        this.service.info(entry ? `${entry.name}@${entry.registry}` : ref),
+        this.service.info(entry ? catalogRef(entry) : ref),
         this.service.installed().catch(() => []),
       ]);
       if (id !== this.panelId) return;
@@ -221,7 +233,7 @@ export class Controller {
       });
     } catch (e) {
       if (id !== this.panelId) return;
-      this.setPanel({ busy: undefined, error: e instanceof Error ? e.message : String(e) });
+      this.fail(e);
       return;
     }
     if (action) await this.start(action);
@@ -283,7 +295,7 @@ export class Controller {
       ]);
       if (id !== this.panelId) return;
       const packages = pack ? packChoices(pack) : [];
-      const refs = packages.map((p) => `${p.name}@${p.registry}`);
+      const refs = packages.map(catalogRef);
       // The pack changed since the link was made: its extensions are still shown, as any selection.
       if (wanted?.some((r) => !refs.includes(r))) return await this.openLinked({ packages: wanted });
       if (!pack) return;
@@ -321,6 +333,80 @@ export class Controller {
     this.panel = { title: t('Share my extensions'), busy: t('Reading the catalog…') };
     this.post({ type: 'panel', state: this.panel });
     await this.readDirectory(id);
+  }
+
+  // --- Account and private spaces ----------------------------------------------
+
+  /** The account and its private spaces. `ask`: every server signed in to is asked, not only the known ones. */
+  async openSettings(ask = false): Promise<void> {
+    const id = this.leave();
+    this.panel = { title: t('Settings'), busy: ask ? t('Looking for your private spaces…') : t('Loading…') };
+    this.post({ type: 'panel', state: this.panel });
+    try {
+      const account = accountView(await this.service.spaces(ask));
+      if (id !== this.panelId) return;
+      const code = this.signing?.code;
+      this.setPanel({ busy: undefined, account: { ...account, ...(code ? { code } : {}) } });
+    } catch (e) {
+      if (id === this.panelId) this.fail(e);
+    }
+  }
+
+  /** Shows a code to enter on GitHub, then waits for the user, whatever they look at meanwhile. */
+  async signIn(): Promise<void> {
+    const { wanted } = this;
+    this.cancelSignIn();
+    const signing: NonNullable<Controller['signing']> = { wait: new AbortController() };
+    this.signing = signing;
+    const { signal } = signing.wait;
+    await this.openSettings();
+    const id = this.panelId;
+    try {
+      const code = await this.service.beginLogin();
+      if (signal.aborted) return;
+      signing.code = { text: code.userCode, url: code.verificationUri };
+      if (this.panel?.account) this.setPanel({ account: { ...this.panel.account, code: signing.code } });
+      await this.service.finishLogin(signal);
+      if (signal.aborted) return;
+      this.signing = undefined;
+      const here = this.panel?.account !== undefined;
+      await this.load();
+      if (!here || !this.panel?.account) return;
+      if (wanted) await this.openPackage(wanted);
+      else await this.openSettings();
+    } catch (e) {
+      if (signal.aborted) return;
+      this.signing = undefined;
+      if (this.panel?.account) {
+        const { code: _code, ...account } = this.panel.account;
+        const refused = e instanceof UserError && e.code === 'AUTH_REQUIRED';
+        this.setPanel({
+          account,
+          error: refused
+            ? t('The sign-in was refused on GitHub, or the code expired. Choose “Sign in” to try again.')
+            : e instanceof Error
+              ? e.message
+              : String(e),
+        });
+      } else if (id === this.panelId) this.fail(e);
+    }
+  }
+
+  /** Stops waiting for GitHub; also when the app closes. */
+  cancelSignIn(): void {
+    this.signing?.wait.abort();
+    this.signing = undefined;
+    this.wanted = undefined;
+  }
+
+  private async signOut(registry?: string): Promise<void> {
+    try {
+      await this.service.logout(registry);
+      await this.openSettings();
+      await this.load();
+    } catch (e) {
+      this.fail(e);
+    }
   }
 
   // --- Copy of skills between tools --------------------------------------------
@@ -373,7 +459,18 @@ export class Controller {
   // --- Plan ----------------------------------------------------------------
 
   private fail(e: unknown): void {
-    this.setPanel({ busy: undefined, error: e instanceof Error ? e.message : String(e) });
+    const signIn = e instanceof UserError && e.code === 'AUTH_REQUIRED';
+    // Shown again once signed in.
+    if (signIn && this.open && this.open.ref !== ALL) this.wanted = this.open.ref;
+    this.setPanel({
+      busy: undefined,
+      error: signIn
+        ? t('This comes from a private space: sign in with an account that is in this space.')
+        : e instanceof Error
+          ? e.message
+          : String(e),
+      signIn: signIn || undefined,
+    });
   }
 
   private packages(): string[] {
@@ -589,6 +686,32 @@ export class Controller {
       }
       case 'copySkills':
         await this.copySkills();
+        return;
+      case 'settings':
+        this.wanted = undefined;
+        await this.openSettings();
+        return;
+      case 'signIn':
+        await this.signIn();
+        return;
+      case 'cancelSignIn':
+        this.cancelSignIn();
+        await this.openSettings();
+        return;
+      case 'openGitHub': {
+        const code = this.signing?.code;
+        if (!code) return;
+        this.ui.copyText(code.text);
+        if (/^https:\/\//.test(code.url)) this.ui.openExternal(code.url);
+        return;
+      }
+      case 'signOut':
+        await this.signOut(m.registry);
+        return;
+      case 'readSpaces':
+        await this.openSettings(true);
+        // A space joined since has extensions to show, and may have a rule.
+        await this.load();
         return;
       case 'copyTools':
         if (!this.copy) return;

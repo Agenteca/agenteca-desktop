@@ -32,6 +32,18 @@ describe('links from the site', () => {
     expect(readLink('agenteca://open?pack=legal')).toEqual({ packages: [] });
   });
 
+  it('opens an extension of a private space, by its name or its number', () => {
+    expect(packagesOf('agenteca://open?package=invoices%40acme-1a2b3c4d')).toEqual([
+      'invoices@acme-1a2b3c4d',
+    ]);
+    expect(packagesOf('agenteca://open?package=space%3Aacme-1a2b3c4d%2F12')).toEqual([
+      'space:acme-1a2b3c4d/12',
+    ]);
+    // Never of a server that the link names.
+    for (const ref of ['space:evil.example/acme-1a2b3c4d/12', 'space:acme/../12', 'space:acme/12/files'])
+      expect(packagesOf(`agenteca://open?package=${encodeURIComponent(ref)}`), ref).toEqual([]);
+  });
+
   it('ignores anything else', () => {
     expect(packagesOf('agenteca://install?package=pdf@agenteca')).toEqual([]);
     expect(packagesOf('agenteca://open?package=../../etc@agenteca')).toEqual([]);

@@ -4,6 +4,7 @@
  * extension is ever parsed as HTML. The look follows the "Vitrine" style of the catalog site.
  */
 import type {
+  AccountView,
   Boot,
   Card,
   ContextState,
@@ -223,6 +224,7 @@ function cardItem(card: Card): HTMLElement {
         h(
           'span',
           { class: 'meta' },
+          card.space && h('span', { class: 'space' }, card.space),
           card.tools.length > 0 && dots(card.tools),
           [card.title && card.name, card.meta].filter(Boolean).join(' · '),
           ...popularity(card),
@@ -350,6 +352,9 @@ function renderSidebar(state: SidebarState): void {
     ),
     state.error ? h('p', { class: 'notice danger', role: 'alert' }, state.error) : null,
     ...state.warnings.map((w) => h('p', { class: 'notice warning' }, w)),
+    ...(state.tab === 'catalog' || state.tab === 'packs' ? state.limits : []).map((l) =>
+      h('p', { class: 'notice' }, l),
+    ),
     state.tab === 'updates' && state.updates.length > 1
       ? h(
           'div',
@@ -793,6 +798,84 @@ function copyBlock(copy: CopyView, redraw: () => void): HTMLElement {
   );
 }
 
+/** The account of the user and their private spaces, or the code to enter on GitHub to sign in. */
+function settingsBlock(account: AccountView): HTMLElement {
+  const post = (message: FromWebview) => () => vscode.postMessage(message);
+  const code = account.code;
+  return h(
+    'div',
+    {},
+    box(
+      s.account,
+      account.accounts.length === 0 && !code ? h('p', {}, s.accountText) : null,
+      ...account.accounts.map((a) =>
+        h(
+          'div',
+          { class: 'row' },
+          h('b', {}, a.where ? format(s.signedInAt, a.login, a.where) : format(s.signedInAs, a.login)),
+          h('button', { class: 'btn', onclick: post({ type: 'signOut', registry: a.registry }) }, s.signOut),
+        ),
+      ),
+      account.problem ? h('p', { class: 'notice warning' }, account.problem) : null,
+      code
+        ? h(
+            'div',
+            {},
+            h('p', {}, s.codeText),
+            h('p', { class: 'code' }, code.text),
+            h(
+              'div',
+              { class: 'actions' },
+              h(
+                'button',
+                { class: 'btn accent', onclick: post({ type: 'openGitHub' }) },
+                `${s.openGitHub} ↗`,
+              ),
+              h('button', { class: 'btn', onclick: post({ type: 'cancelSignIn' }) }, s.cancel),
+            ),
+            h('p', { class: 'muted', role: 'status' }, s.codeWait),
+          )
+        : !account.signedIn || account.problem
+          ? h(
+              'div',
+              { class: 'actions' },
+              h('button', { class: 'btn accent', onclick: post({ type: 'signIn' }) }, s.signIn),
+            )
+          : null,
+    ),
+    account.accounts.length > 0
+      ? box(
+          s.spaces,
+          account.spaces.length === 0 ? h('p', {}, s.noSpace) : null,
+          ...account.spaces.map((space) =>
+            h(
+              'div',
+              { class: 'row' },
+              h(
+                'div',
+                {},
+                h('b', {}, space.name),
+                h('p', { class: 'muted' }, `${space.role} · ${space.rule}`),
+              ),
+              space.webUrl
+                ? h(
+                    'button',
+                    { class: 'btn', onclick: post({ type: 'openWeb', url: space.webUrl }) },
+                    `${s.openSpace} ↗`,
+                  )
+                : null,
+            ),
+          ),
+          h(
+            'div',
+            { class: 'actions' },
+            h('button', { class: 'btn', onclick: post({ type: 'readSpaces' }) }, s.readSpaces),
+          ),
+        )
+      : null,
+  );
+}
+
 function chooseToolsBlock(): HTMLElement {
   const boxes = TOOLS.map(
     (tool) => h('input', { type: 'checkbox', value: tool.id, id: `tool-${tool.id}` }) as HTMLInputElement,
@@ -976,15 +1059,19 @@ function renderPanel(state: PanelState): void {
                   .join(' · '),
               )
             : null,
+          pkg.space ? h('p', { class: 'muted' }, format(s.fromSpace, pkg.space)) : null,
           !state.plan &&
             !state.chooseTools &&
             h(
               'div',
               { class: 'actions' },
-              pkg.installed
-                ? h('button', { class: 'btn', onclick: act('remove') }, s.remove)
-                : h('button', { class: 'btn accent', onclick: act('install') }, s.install),
-              pkg.installed && h('button', { class: 'btn', onclick: act('update') }, s.update),
+              pkg.installed && h('button', { class: 'btn', onclick: act('remove') }, s.remove),
+              !pkg.installed &&
+                !pkg.refused &&
+                h('button', { class: 'btn accent', onclick: act('install') }, s.install),
+              pkg.installed &&
+                !pkg.refused &&
+                h('button', { class: 'btn', onclick: act('update') }, s.update),
               pkg.webUrl &&
                 h(
                   'button',
@@ -1024,7 +1111,8 @@ function renderPanel(state: PanelState): void {
 
   const redraw = () => renderPanel(state);
   let body: HTMLElement | null = null;
-  if (state.selection) body = selectionBlock(state.selection);
+  if (state.account) body = settingsBlock(state.account);
+  else if (state.selection) body = selectionBlock(state.selection);
   else if (state.copy) body = copyBlock(state.copy, redraw);
   else if (pkg && panelTab === 'technical') body = technical(pkg, redraw);
   else if (pkg)
@@ -1068,7 +1156,21 @@ function renderPanel(state: PanelState): void {
       ),
       head,
       state.busy ? h('p', { class: 'notice', role: 'status' }, state.busy) : null,
-      state.error ? h('p', { class: 'notice danger', role: 'alert' }, state.error) : null,
+      state.error
+        ? h('p', { class: state.signIn ? 'notice' : 'notice danger', role: 'alert' }, state.error)
+        : null,
+      state.signIn
+        ? h(
+            'div',
+            { class: 'actions' },
+            h(
+              'button',
+              { class: 'btn accent', onclick: () => vscode.postMessage({ type: 'signIn' }) },
+              s.signIn,
+            ),
+          )
+        : null,
+      pkg?.refused && !state.plan ? h('p', { class: 'notice warning' }, pkg.refused) : null,
       state.done ? h('p', { class: 'notice ok', role: 'status' }, state.done) : null,
       state.chooseTools ? chooseToolsBlock() : null,
       state.plan ? planBlock(state.plan, redraw) : null,
@@ -1121,6 +1223,7 @@ function renderTop(state: ContextState): void {
       { class: 'bar' },
       h('span', { class: 'brand' }, h('img', { class: 'logo', src: 'icon.svg', alt: '' }), 'Agenteca'),
       h('label', { class: 'place', for: 'place' }, h('span', { class: 'muted' }, s.installFor), picker),
+      h('button', { class: 'btn', onclick: () => vscode.postMessage({ type: 'settings' }) }, s.settings),
     ),
     state.gitMissing
       ? h(

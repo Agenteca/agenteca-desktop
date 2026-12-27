@@ -7,7 +7,9 @@
  */
 export const LINK_SCHEME = 'agenteca';
 
-const REF = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[a-z0-9][a-z0-9-]{0,62}$/;
+/** `pdf@agenteca`, or an extension of a private space: `invoices@acme-1a2b3c4d`, `space:acme-1a2b3c4d/12`. */
+const REF =
+  /^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}@[a-z0-9][a-z0-9-]{0,62}|space:[a-z0-9][a-z0-9-]{0,62}\/\d{1,10})$/;
 
 /** As many as a selection of the site holds. */
 const MAX_PACKAGES = 30;

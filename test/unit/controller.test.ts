@@ -445,4 +445,86 @@ describe('controller of the window', () => {
     await opening;
     expect(last('panel')).toBeNull();
   });
+
+  const code = { userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device', expiresAt: '' };
+  const spaces = vi.fn(async () => ({
+    accounts: [{ registry: 'agenteca', url: 'https://agenteca.org', login: 'bob' }],
+    spaces: [],
+    unread: [],
+  }));
+  const later = <T>() => {
+    let done!: (value: T) => void;
+    let fail!: (e: unknown) => void;
+    const promise = new Promise<T>((resolve, reject) => ((done = resolve), (fail = reject)));
+    return { promise, done, fail };
+  };
+
+  it('signs in when an extension of a private space asks for it, then shows that extension', async () => {
+    const agreed = later<unknown>();
+    const read = vi
+      .fn()
+      .mockRejectedValueOnce(new UserError('sign in first ("ahub login")', 'AUTH_REQUIRED'))
+      .mockResolvedValue({ ...info, name: 'invoices', space: { slug: 'acme-1a2b3c4d', name: 'Acme' } });
+    const nobody = vi.fn(async () => ({ accounts: [], spaces: [], unread: [] }));
+    const { controller, ui, last, service } = await setup({
+      info: read,
+      spaces: nobody,
+      beginLogin: vi.fn(async () => code),
+      finishLogin: vi.fn(() => agreed.promise),
+    });
+    await controller.openLinked({ packages: ['invoices@acme-1a2b3c4d'] });
+    expect(last('panel')).toMatchObject({ signIn: true });
+    expect(last('panel')!.error).not.toContain('ahub login');
+    const signing = controller.receive({ type: 'signIn' });
+    await vi.waitFor(() => expect(last('panel')!.account?.code?.text).toBe('ABCD-1234'));
+    await controller.receive({ type: 'openGitHub' });
+    expect(ui.copyText).toHaveBeenCalledWith('ABCD-1234');
+    expect(ui.openExternal).toHaveBeenCalledWith('https://github.com/login/device');
+    agreed.done({});
+    await signing;
+    expect(service.search).toHaveBeenCalled();
+    expect(last('panel')!.pkg).toMatchObject({ name: 'invoices', space: 'Acme' });
+    expect(last('panel')).not.toHaveProperty('account');
+  });
+
+  it('waits for GitHub whatever the user looks at, and stops when they cancel', async () => {
+    const agreed = later<unknown>();
+    let signal: AbortSignal | undefined;
+    const { controller, last } = await setup({
+      spaces,
+      beginLogin: vi.fn(async () => code),
+      finishLogin: vi.fn((s: AbortSignal) => ((signal = s), agreed.promise)),
+    });
+    const signing = controller.receive({ type: 'signIn' });
+    await vi.waitFor(() => expect(last('panel')!.account?.code).toBeDefined());
+    await controller.receive({ type: 'open', ref: 'pdf@agenteca' });
+    expect(signal!.aborted).toBe(false);
+    await controller.receive({ type: 'settings' });
+    expect(last('panel')!.account!.code!.text).toBe('ABCD-1234');
+    await controller.receive({ type: 'cancelSignIn' });
+    expect(signal!.aborted).toBe(true);
+    expect(last('panel')!.account).not.toHaveProperty('code');
+    agreed.fail(new Error('aborted'));
+    await signing;
+    expect(last('panel')).not.toHaveProperty('error');
+  });
+
+  it('says when GitHub refuses, signs out, and looks for new spaces only when asked', async () => {
+    spaces.mockClear();
+    const { controller, last, service } = await setup({
+      spaces,
+      beginLogin: vi.fn(async () => code),
+      finishLogin: vi.fn(async () => Promise.reject(new UserError('refused', 'AUTH_REQUIRED'))),
+      logout: vi.fn(async () => ({})),
+    });
+    await controller.receive({ type: 'signIn' });
+    expect(last('panel')!.error).toContain('refused on GitHub');
+    expect(last('panel')!.account).not.toHaveProperty('code');
+    await controller.receive({ type: 'signOut', registry: 'agenteca' });
+    expect(service.logout).toHaveBeenCalledWith('agenteca');
+    // Opened by itself, the app asks no server about someone who had no space there.
+    expect(spaces.mock.calls.every(([ask]: unknown[]) => !ask)).toBe(true);
+    await controller.receive({ type: 'readSpaces' });
+    expect(spaces).toHaveBeenLastCalledWith(true);
+  });
 });

@@ -12,7 +12,7 @@ Nothing else to install to browse the catalog: the app includes the `ahub` comma
 
 ## What it does
 
-- **Explore**: the official Agenteca catalog and the registries you added to `ahub`, with a search field, filters by tool and by use. Each extension is a card with its tools, version and popularity.
+- **Explore**: the official Agenteca catalog, the private space of your company once you signed in (“Settings”, then “Sign in”), and the registries you added to `ahub`, with a search field, filters by tool and by use. Each extension is a card with its tools, version and popularity.
 - **My extensions** and **Updates**: what is installed where you chose, with newer versions one by one or all at once. Before an update, the app says what it changes: a new script, a new online service, another command.
 - **The page of an extension**: examples of what to ask, what it adds to your assistant, whether it is safe, in everyday words; then, under Technical information, its source, the exact commands, the result of the security check and every file.
 - **Packs**: the ready-made sets of extensions of the catalog for a job (marketing, human resources, legal…), to install whole or in part, with one plan.
@@ -28,7 +28,7 @@ Installing, updating or removing first shows the **plan**: every file written, c
 
 ## Privacy
 
-The app has no account and no telemetry. It sends your searches to the catalogs, downloads extensions from their repositories, and, after an installation from the Agenteca catalog, an anonymous install count that you can turn off. At start, it asks GitHub whether a newer version of the app exists. Details: [PRIVACY.md](PRIVACY.md).
+The app needs no account (you can sign in, only for the private space of your company) and has no telemetry. It sends your searches to the catalogs, downloads extensions from their repositories, and, after an installation from the Agenteca catalog, an anonymous install count that you can turn off. At start, it asks GitHub whether a newer version of the app exists. Details: [PRIVACY.md](PRIVACY.md).
 
 ## Code signing policy
 

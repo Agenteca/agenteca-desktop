@@ -39,6 +39,8 @@ export interface Card {
   rating?: { average: number; count: number };
   /** Installs reported to an Agenteca catalog (only when there are some). */
   installs?: number;
+  /** Name of the private space it comes from. */
+  space?: string;
   action: 'install' | 'installed' | 'update' | 'remove';
 }
 
@@ -76,6 +78,8 @@ export interface SidebarState {
   updates: Card[];
   /** Registries that could not be read, as short messages. */
   warnings: string[];
+  /** What the private spaces of the user let them install from the public catalog. */
+  limits: string[];
 }
 
 /** A plain sentence with its tone, and more detail below when there is some. */
@@ -108,6 +112,10 @@ export interface PackageView {
   source: string;
   commit?: string;
   webUrl?: string;
+  /** Name of the private space it comes from. */
+  space?: string;
+  /** Why a private space of the user does not let them install it. */
+  refused?: string;
   installed: boolean;
   /** Examples of requests it answers, from its catalog. */
   examples: string[];
@@ -200,8 +208,24 @@ export interface CopyView {
   }>;
 }
 
+/** Who is signed in, and what their private spaces let them do. */
+export interface AccountView {
+  /** `registry`: what to sign out of. `where`: the server, when it is not the official one. */
+  accounts: Array<{ login: string; registry?: string; where?: string }>;
+  /** Signed in to the official catalog, or to what replaces it. */
+  signedIn: boolean;
+  /** Why the spaces could not be read. */
+  problem?: string;
+  spaces: Array<{ name: string; role: string; rule: string; webUrl?: string }>;
+  /** What the user enters on GitHub to sign in, while the app waits for it. */
+  code?: { text: string; url: string };
+}
+
 export interface PanelState {
   title: string;
+  account?: AccountView;
+  /** What is asked for is in a private space, and nobody is signed in. */
+  signIn?: boolean;
   selection?: SelectionView;
   copy?: CopyView;
   pkg?: PackageView;
@@ -254,6 +278,12 @@ export type FromWebview =
   | { type: 'copyTools'; from: ToolId; to: ToolId[] }
   | { type: 'plan'; action: 'install' | 'update' | 'remove' | 'copy'; tools?: ToolId[] }
   | { type: 'apply'; planHash: string }
+  | { type: 'settings' }
+  | { type: 'signIn' }
+  | { type: 'cancelSignIn' }
+  | { type: 'openGitHub' }
+  | { type: 'signOut'; registry?: string }
+  | { type: 'readSpaces' }
   | { type: 'overwrite' }
   | { type: 'cancel' };
 

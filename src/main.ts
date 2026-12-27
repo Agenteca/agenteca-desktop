@@ -178,6 +178,7 @@ async function main(): Promise<void> {
   win.on('closed', () => {
     win = undefined;
   });
+  app.on('will-quit', () => controller.cancelSignIn());
   app.on('second-instance', (_event, args) => {
     if (win?.isMinimized()) win.restore();
     win?.focus();
@@ -293,6 +294,7 @@ async function takeScreenshot(controller: Controller, file: string): Promise<voi
     if (open.startsWith(`${LINK_SCHEME}:`)) await controller.openLinked(readLink(open));
     else if (open === 'share') await controller.receive({ type: 'share' });
     else if (open === 'copy') await controller.receive({ type: 'copySkills' });
+    else if (open === 'settings') await controller.receive({ type: 'settings' });
     else if (open === 'packs') await controller.receive({ type: 'tab', tab: 'packs' });
     else if (open.startsWith('pack:')) {
       await controller.receive({ type: 'tab', tab: 'packs' });

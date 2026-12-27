@@ -452,3 +452,35 @@ body {
     font-size: 11.5px;
   }
 }
+
+/* --- Settings: account and private spaces ------------------------------------ */
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+}
+.row p {
+  margin: 2px 0 0;
+}
+.row .btn {
+  flex: none;
+}
+.box .actions {
+  margin-top: 12px;
+}
+.box p.code {
+  font-family: var(--vscode-editor-font-family);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  user-select: text;
+}
+.meta .space {
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--ink);
+}
