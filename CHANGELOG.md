@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Two extensions with a skill, a command or an agent of the same name install together: the second one gets another name (`setup` becomes `kit-setup`), said before you install. Until now, `ahub` refused them, so that some packs could not be installed with everything they offer.
+
 ## [0.10.0] - 2026-12-26
 
 ### Added

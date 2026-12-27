@@ -70,6 +70,18 @@ describe('service (vraie CLI ahub)', () => {
     ).toContain('Bonjour.');
   });
 
+  it('says in the plan which names change, and not afterwards', async () => {
+    const { cwd, service } = await project();
+    const twin = path.join(cwd, 'twin/skills/hello');
+    await mkdir(twin, { recursive: true });
+    await writeFile(path.join(twin, 'SKILL.md'), '---\nname: hello\ndescription: Other.\n---\nOther.\n');
+    const plan = await service.plan('add', ['./local-pkg', './twin'], ['claude']);
+    expect(plan.notes).toEqual([expect.stringContaining('hello → twin-hello')]);
+    const done = await service.apply('add', ['./local-pkg', './twin'], plan.planHash, ['claude']);
+    expect(done.notices).toEqual([]);
+    expect(existsSync(path.join(cwd, '.claude/skills/twin-hello/SKILL.md'))).toBe(true);
+  });
+
   it('says what an update changes, and copies a skill to another tool', async () => {
     const { cwd, service } = await project();
     const file = path.join(cwd, '.claude', 'skills', 'notes', 'SKILL.md');

@@ -15,6 +15,10 @@ const LINK_COLD = 'agenteca://open?package=finance-operations@agenteca';
 const LINK_WARM = 'agenteca://open?package=pdf@agenteca&package=docx@agenteca';
 /** What someone ticked in a pack on the site: neither is what the pack ticks by itself. */
 const LINK_PACK = 'agenteca://open?package=drawio@agenteca&package=trello@agenteca&pack=projects';
+/** Two extensions of a family, each with a skill `cold-start-interview`. */
+const LINK_NAMES =
+  'agenteca://open?package=commercial-legal@agenteca&package=privacy-legal@agenteca&pack=legal';
+const SAME_NAME = ['cold-start-interview', 'privacy-legal-cold-start-interview'];
 const CARD = 'Check client identity';
 const SKILLS = ['kyc-doc-parse', 'kyc-rules'];
 
@@ -79,12 +83,12 @@ const click = async (selector, text) => {
   await sleep(400);
 };
 const step = (text) => console.log(`✓ ${text}`);
-const skillFolders = () =>
+const skillFolders = (names = SKILLS) =>
   ['.claude', '.agents', '.codex', '.cursor']
     .map((folder) => path.join(homedir(), folder, 'skills'))
     .filter((folder) => existsSync(folder))
     .flatMap((folder) => readdirSync(folder).map((name) => path.join(folder, name)))
-    .filter((file) => SKILLS.includes(path.basename(file)));
+    .filter((file) => names.includes(path.basename(file)));
 
 // Empty as long as the page is not loaded.
 const detail = `(document.getElementById('detail')?.innerText ?? '')`;
@@ -158,6 +162,30 @@ try {
   await shot('3e-pack-installed');
   step('part of a pack installed by clicks, with the only software that was ticked');
   for (const title of ['Trello', 'product', 'diagram|draw']) await remove(title);
+  step('and removed by clicks');
+
+  await click('.tabs button, [role=tab], button', '^Packs$');
+  openLink(LINK_NAMES);
+  await until(
+    'the two extensions of the family',
+    `document.querySelectorAll('#detail .ticks input:checked').length === 2`,
+  );
+  await click('#detail button', '^Continue');
+  await until('the plan, or its question', `!!document.querySelector('#detail .plan')`);
+  if (/Install for which tools/i.test(await js(detail))) {
+    await click('#detail .plan label', '^Claude Code$');
+    await click('#detail button', '^Continue$');
+  }
+  await until('the plan that says the new names', `/names were already taken/.test(${detail})`);
+  await shot('3f-same-name-plan');
+  await click('#detail button', '^Install now$');
+  await until('the end of the installation', `!!document.querySelector('.notice.ok')`, 180_000);
+  await shot('3g-same-name-installed');
+  const there = () => skillFolders(SAME_NAME);
+  if (there().length !== 2) throw new Error(`skills of the same name on the disk: ${there().join(', ')}`);
+  step(`two extensions with a skill of the same name installed together: ${there().join(', ')}`);
+  for (const title of ['Review vendor contracts', 'Handle personal data']) await remove(title);
+  if (there().length > 0) throw new Error(`still on the disk: ${there().join(', ')}`);
   step('and removed by clicks');
 
   await click('.tabs button, [role=tab], button', '^Explore$');
