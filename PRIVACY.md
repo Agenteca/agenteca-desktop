@@ -35,7 +35,7 @@ The first time `ahub` would send a count, the app shows what it sends and sends 
 
 The app asks for no password or key. Access to private repositories relies on your existing git configuration; neither the app nor `ahub` reads or stores those credentials itself.
 
-**Signing in is optional.** “Settings”, then “Sign in” shows a code that you enter on GitHub (`ahub login` does the same in a terminal). GitHub then tells the Agenteca catalog which account you have, with no access to your repositories. `ahub` keeps that sign-in in its settings folder on your computer, in a file that only you can read. It sends it to that server only, to read your private spaces and private catalogs, and never to read the public catalog of agenteca.org. “Sign out” (or `ahub logout`) removes it, with the copies of what came from your private spaces.
+**Signing in is optional.** “Settings”, then “Sign in” shows a code that you enter on GitHub (`ahub login` does the same in a terminal). GitHub then tells the Agenteca catalog which account you have, with no access to your repositories. If your company has its own Agenteca site, you enter its address and the code on that site instead: neither GitHub nor agenteca.org is told. `ahub` keeps that sign-in in its settings folder on your computer, in a file that only you can read. It sends it to that server only, to read your private spaces and private catalogs, and never to read the public catalog of agenteca.org. “Sign out” (or `ahub logout`) removes it, with the copies of what came from your private spaces.
 
 ## Retention
 

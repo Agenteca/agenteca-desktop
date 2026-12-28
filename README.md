@@ -12,7 +12,7 @@ Nothing else to install to browse the catalog: the app includes the `ahub` comma
 
 ## What it does
 
-- **Explore**: the official Agenteca catalog, the private space of your company once you signed in (“Settings”, then “Sign in”), and the registries you added to `ahub`, with a search field, filters by tool and by use. Each extension is a card with its tools, version and popularity.
+- **Explore**: the official Agenteca catalog, the private space of your company once you signed in (“Settings”, then “Sign in”, or the address of the site of your company), and the registries you added to `ahub`, with a search field, filters by tool and by use. Each extension is a card with its tools, version and popularity.
 - **My extensions** and **Updates**: what is installed where you chose, with newer versions one by one or all at once. Before an update, the app says what it changes: a new script, a new online service, another command.
 - **The page of an extension**: examples of what to ask, what it adds to your assistant, whether it is safe, in everyday words; then, under Technical information, its source, the exact commands, the result of the security check and every file.
 - **Packs**: the ready-made sets of extensions of the catalog for a job (marketing, human resources, legal…), to install whole or in part, with one plan.

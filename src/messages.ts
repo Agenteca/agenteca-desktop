@@ -35,7 +35,7 @@ const CHECKS: Record<FromWebview['type'], (m: Fields) => boolean> = {
   copyLink: alone,
   copySkills: alone,
   settings: alone,
-  signIn: alone,
+  signIn: (m) => m.server === undefined || text(m.server, 500),
   cancelSignIn: alone,
   openGitHub: alone,
   readSpaces: alone,

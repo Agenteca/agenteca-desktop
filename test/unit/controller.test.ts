@@ -509,7 +509,74 @@ describe('controller of the window', () => {
     expect(last('panel')).not.toHaveProperty('error');
   });
 
-  it('says when GitHub refuses, signs out, and looks for new spaces only when asked', async () => {
+  const site = 'https://agenteca.acme.example';
+  const siteCode = {
+    userCode: 'BCDF-GHJK',
+    verificationUri: `${site}/activate`,
+    expiresAt: '',
+    server: site,
+  };
+
+  it('signs in to the site of a company from a link, then shows the extension of the link', async () => {
+    const agreed = later<unknown>();
+    const accounts: unknown[] = [];
+    const { controller, ui, last, service } = await setup({
+      info: vi.fn(async () => ({ ...info, name: 'invoices' })),
+      spaces: vi.fn(async () => ({ accounts, spaces: [], unread: [] })),
+      beginLogin: vi.fn(async () => siteCode),
+      finishLogin: vi.fn(() => agreed.promise),
+    });
+    const link = { packages: ['space:acme-1a2b3c4d/12'], server: site };
+    await controller.openLinked(link);
+    // Nothing is sent to an address that only a link gave.
+    expect(last('panel')!.account).toMatchObject({ server: site, asked: true });
+    expect(service.beginLogin).not.toHaveBeenCalled();
+    const signing = controller.receive({ type: 'signIn', server: site });
+    await vi.waitFor(() => expect(last('panel')!.account?.code?.place).toBe('agenteca.acme.example'));
+    expect(service.beginLogin).toHaveBeenCalledWith(site);
+    await controller.receive({ type: 'openGitHub' });
+    expect(ui.openExternal).toHaveBeenCalledWith(`${site}/activate`);
+    agreed.done({});
+    await signing;
+    expect(service.finishLogin).toHaveBeenCalledWith(expect.anything(), site);
+    expect(last('panel')!.pkg).toMatchObject({ name: 'invoices' });
+
+    // Signed in there: the next link opens at once.
+    accounts.push({ url: site, login: 'lea@acme.example', registry: 'acme' });
+    await controller.openLinked(link);
+    expect(last('panel')!.pkg).toMatchObject({ name: 'invoices' });
+    await controller.receive({ type: 'settings' });
+    expect(last('panel')!.account).not.toHaveProperty('server');
+  });
+
+  it('keeps the address typed when there is no site there', async () => {
+    const { controller, last } = await setup({
+      spaces: vi.fn(async () => ({ accounts: [], spaces: [], unread: [] })),
+      beginLogin: vi.fn(async () => Promise.reject(new UserError('no Agenteca server there', 'NOT_FOUND'))),
+    });
+    await controller.receive({ type: 'signIn', server: ' agenteca.acme.exemple ' });
+    expect(last('panel')).toMatchObject({
+      error: 'no Agenteca server there',
+      account: { server: 'agenteca.acme.exemple' },
+    });
+    expect(last('panel')).not.toHaveProperty('busy');
+  });
+
+  it('goes back to the site where the sign-in has ended', async () => {
+    const accounts = [{ url: site, login: 'lea@acme.example', registry: 'acme', expired: true as const }];
+    const { controller, last, service } = await setup({
+      info: vi.fn(async () => Promise.reject(new UserError('sign in again', 'AUTH_REQUIRED'))),
+      spaces: vi.fn(async () => ({ accounts, spaces: [], unread: [] })),
+      beginLogin: vi.fn(async () => siteCode),
+      finishLogin: vi.fn(async () => ({})),
+    });
+    await controller.openLinked({ packages: ['invoices@acme-1a2b3c4d'] });
+    expect(last('panel')).toMatchObject({ signIn: true });
+    await controller.receive({ type: 'signIn' });
+    expect(service.beginLogin).toHaveBeenCalledWith(site);
+  });
+
+  it('says when the sign-in is refused, signs out, and looks for new spaces only when asked', async () => {
     spaces.mockClear();
     const { controller, last, service } = await setup({
       spaces,
@@ -518,7 +585,7 @@ describe('controller of the window', () => {
       logout: vi.fn(async () => ({})),
     });
     await controller.receive({ type: 'signIn' });
-    expect(last('panel')!.error).toContain('refused on GitHub');
+    expect(last('panel')!.error).toContain('was refused');
     expect(last('panel')!.account).not.toHaveProperty('code');
     await controller.receive({ type: 'signOut', registry: 'agenteca' });
     expect(service.logout).toHaveBeenCalledWith('agenteca');

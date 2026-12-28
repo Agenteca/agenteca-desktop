@@ -468,8 +468,28 @@ body {
 .row .btn {
   flex: none;
 }
+.row > div {
+  flex: 1;
+}
 .box .actions {
   margin-top: 12px;
+}
+.field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+.field input {
+  flex: 1 1 240px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
 }
 .box p.code {
   font-family: var(--vscode-editor-font-family);

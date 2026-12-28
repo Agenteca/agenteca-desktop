@@ -140,7 +140,7 @@ describe('cards of the sidebar', () => {
     expect(limitLines([{ ...acme, rule: 'nothing' }])[0]).toContain('only lets you install its own');
     const view = accountView({
       accounts: [
-        { url: 'https://git.example', login: 'bob', registry: 'git-example' },
+        { url: 'https://git.example', login: 'bob', registry: 'git-example', expired: true },
         { url: 'https://agenteca.org', login: 'bob', registry: 'agenteca' },
       ],
       spaces: [
@@ -152,8 +152,14 @@ describe('cards of the sidebar', () => {
       signedIn: true,
       problem: 'Down.',
       accounts: [
-        { login: 'bob', registry: 'agenteca' },
-        { login: 'bob', registry: 'git-example', where: 'git.example' },
+        { login: 'bob', url: 'https://agenteca.org', registry: 'agenteca' },
+        {
+          login: 'bob',
+          url: 'https://git.example',
+          registry: 'git-example',
+          expired: true,
+          where: 'git.example',
+        },
       ],
       spaces: [{ name: 'Acme', role: 'Member', rule: 'You can only install the extensions of the space.' }],
     });

@@ -219,14 +219,21 @@ export class AhubService {
     const env = await this.unwrap((c) => c.spaces({ known: !ask }), false);
     return { ...this.data(env), unread: unreadSpaces(env) };
   }
-  /** A code to enter on GitHub; `finishLogin` then waits for the agreement of the user. */
-  async beginLogin() {
-    const { code } = this.data(await this.unwrap((c) => c.beginLogin(), false));
+  /**
+   * A code to enter on GitHub, or on the site of the company at the address `server`; `finishLogin` then
+   * waits for the agreement of the user. The address it takes is the one that comes with the code.
+   */
+  async beginLogin(server?: string) {
+    const { code, url } = this.data(
+      await this.unwrap((c) => c.beginLogin(server === undefined ? {} : { server }), false),
+    );
     if (!code) throw new UserError(t('Unknown error'), 'INTERNAL');
-    return code;
+    return { ...code, server: server === undefined ? undefined : url };
   }
-  async finishLogin(signal: AbortSignal) {
-    return this.data(await this.unwrap((c) => c.finishLogin({ signal }), false));
+  async finishLogin(signal: AbortSignal, server?: string) {
+    return this.data(
+      await this.unwrap((c) => c.finishLogin({ signal, ...(server === undefined ? {} : { server }) }), false),
+    );
   }
   async logout(registry?: string) {
     return this.data(await this.unwrap((c) => c.logout(registry ? { registry } : {}), false));

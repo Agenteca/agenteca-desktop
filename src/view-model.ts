@@ -330,6 +330,12 @@ const ruleText = (rule: SpaceData['publicCatalog']): string =>
       ? t('From the public catalog, you can install what the space has accepted.')
       : t('You can only install the extensions of the space.');
 
+/** Where a code is entered, in words: GitHub, or the address of the site of a company. */
+export function codePlace(url: string): string {
+  const host = URL.canParse(url) ? new URL(url).host : url;
+  return host === 'github.com' ? 'GitHub' : host;
+}
+
 /** The account of the user: the official server first, then the others with their address. */
 export function accountView({
   accounts,
@@ -344,7 +350,9 @@ export function accountView({
       .sort((a, b) => Number(official(b)) - Number(official(a)))
       .map((a) => ({
         login: a.login,
+        url: a.url,
         ...(a.registry ? { registry: a.registry } : {}),
+        ...(a.expired ? { expired: true } : {}),
         ...(official(a) ? {} : { where: a.url.replace(/^https?:\/\//, '') }),
       })),
     spaces: spaces.map((s) => ({
@@ -542,12 +550,24 @@ export function webviewStrings() {
       'Sign in to see and install the extensions of the private space of your company, with the account you use on agenteca.org. The public catalog needs no account.',
     ),
     signIn: t('Sign in'),
+    signInPublic: t('Sign in to agenteca.org'),
+    signInAgain: t('Sign in again'),
+    signInEnded: t('Your sign-in has ended.'),
+    company: t('Site of your company'),
+    companyText: t(
+      'If your company has its own Agenteca site, sign in to it here with your work account. Only enter an address that your company gave you.',
+    ),
+    companyAsked: t(
+      'The extension you asked for is on this site. If it is really the site of your company, sign in to see it.',
+    ),
+    companyAddress: t('Address of the site'),
+    companyExample: t('agenteca.your-company.com'),
     signOut: t('Sign out'),
     signedInAs: t('Signed in as {0}'),
     signedInAt: t('Signed in as {0} on {1}'),
-    codeText: t('Enter this code on GitHub:'),
-    openGitHub: t('Copy the code and open GitHub'),
-    codeWait: t('This page changes by itself as soon as you have agreed on GitHub.'),
+    codeText: t('Enter this code on {0}:'),
+    openGitHub: t('Copy the code and open {0}'),
+    codeWait: t('This page changes by itself as soon as you have agreed on {0}.'),
     spaces: t('Private spaces'),
     noSpace: t(
       'This account is in no private space. An administrator of the space gives the link to join it.',

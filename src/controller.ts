@@ -3,6 +3,7 @@ import type { InstalledPackageData, PackData, SearchResultData, SkillsData } fro
 import { plural, t } from './l10n';
 import type { Link } from './deeplink';
 import type {
+  AccountView,
   ContextState,
   FromWebview,
   PanelState,
@@ -19,6 +20,7 @@ import {
   catalogCards,
   catalogIdentity,
   catalogRef,
+  codePlace,
   installedAs,
   copyView,
   installedCards,
@@ -88,10 +90,12 @@ export class Controller {
   /** The whole catalog, read at the start: descriptions and pages of the installed extensions. */
   private directory: SearchResultData[] = [];
   private installedData: InstalledPackageData[] = [];
-  /** A sign-in under way: the code shown to the user, and the wait for their agreement on GitHub. */
-  private signing: { code?: { text: string; url: string }; wait: AbortController } | undefined;
+  /** A sign-in under way: the code shown to the user, and the wait for their agreement. */
+  private signing: { code?: AccountView['code']; wait: AbortController } | undefined;
   /** The extension of a private space that was asked for before signing in. */
   private wanted: string | undefined;
+  /** The site of a company to sign in to: typed by the user, or given by a link (`asked`). */
+  private site: { server: string; asked?: true } | undefined;
   private loadId = 0;
   private panelId = 0;
 
@@ -268,8 +272,14 @@ export class Controller {
   }
 
   /** What a link of the site asks for: one extension, or several to install with one plan. */
-  async openLinked({ packages: refs, pack }: Link): Promise<void> {
+  async openLinked({ packages: refs, pack, server }: Link): Promise<void> {
     if (refs.length === 0) return;
+    if (server && !(await this.signedInAt(server))) {
+      this.cancelSignIn();
+      this.wanted = refs[0];
+      this.site = { server, asked: true };
+      return this.openSettings();
+    }
     if (pack) return this.openPack(pack, refs);
     if (refs.length === 1) return this.openPackage(refs[0]!);
     const id = this.leave();
@@ -346,29 +356,48 @@ export class Controller {
       const account = accountView(await this.service.spaces(ask));
       if (id !== this.panelId) return;
       const code = this.signing?.code;
-      this.setPanel({ busy: undefined, account: { ...account, ...(code ? { code } : {}) } });
+      this.setPanel({ busy: undefined, account: { ...account, ...(code ? { code } : {}), ...this.site } });
     } catch (e) {
       if (id === this.panelId) this.fail(e);
     }
   }
 
-  /** Shows a code to enter on GitHub, then waits for the user, whatever they look at meanwhile. */
-  async signIn(): Promise<void> {
-    const { wanted } = this;
+  private async signedInAt(server: string): Promise<boolean> {
+    const address = (url: string) => url.replace(/\/+$/, '').toLowerCase();
+    const known = await this.service.spaces().catch(() => undefined);
+    return known?.accounts.some((a) => !a.expired && address(a.url) === address(server)) ?? false;
+  }
+
+  /**
+   * Shows a code to enter on GitHub, or on the site of a company (`server`), then waits for the user,
+   * whatever they look at meanwhile.
+   */
+  async signIn(server?: string): Promise<void> {
+    const { wanted, site } = this;
+    // Asked from an extension that could not be read: where the sign-in has ended, if there is such a site.
+    if (server === undefined && this.panel?.signIn)
+      server = (await this.service.spaces().catch(() => undefined))?.accounts.find((a) => a.expired)?.url;
     this.cancelSignIn();
+    this.wanted = wanted;
+    if (server !== undefined) this.site = site?.server === server ? site : { server };
     const signing: NonNullable<Controller['signing']> = { wait: new AbortController() };
     this.signing = signing;
     const { signal } = signing.wait;
     await this.openSettings();
     const id = this.panelId;
+    if (this.panel?.account) this.setPanel({ busy: t('Loading…') });
     try {
-      const code = await this.service.beginLogin();
+      const code = await this.service.beginLogin(server);
       if (signal.aborted) return;
-      signing.code = { text: code.userCode, url: code.verificationUri };
-      if (this.panel?.account) this.setPanel({ account: { ...this.panel.account, code: signing.code } });
-      await this.service.finishLogin(signal);
+      const url = code.verificationUri;
+      signing.code = { text: code.userCode, url, place: codePlace(url) };
+      if (this.panel?.account)
+        this.setPanel({ busy: undefined, account: { ...this.panel.account, code: signing.code } });
+      await this.service.finishLogin(signal, code.server);
       if (signal.aborted) return;
       this.signing = undefined;
+      this.site = undefined;
+      this.wanted = undefined;
       const here = this.panel?.account !== undefined;
       await this.load();
       if (!here || !this.panel?.account) return;
@@ -381,9 +410,10 @@ export class Controller {
         const { code: _code, ...account } = this.panel.account;
         const refused = e instanceof UserError && e.code === 'AUTH_REQUIRED';
         this.setPanel({
+          busy: undefined,
           account,
           error: refused
-            ? t('The sign-in was refused on GitHub, or the code expired. Choose “Sign in” to try again.')
+            ? t('The sign-in was refused, or the code expired. Choose “Sign in” to try again.')
             : e instanceof Error
               ? e.message
               : String(e),
@@ -392,11 +422,12 @@ export class Controller {
     }
   }
 
-  /** Stops waiting for GitHub; also when the app closes. */
+  /** Stops waiting for the user; also when the app closes. */
   cancelSignIn(): void {
     this.signing?.wait.abort();
     this.signing = undefined;
     this.wanted = undefined;
+    this.site = undefined;
   }
 
   private async signOut(registry?: string): Promise<void> {
@@ -689,10 +720,11 @@ export class Controller {
         return;
       case 'settings':
         this.wanted = undefined;
+        if (!this.signing) this.site = undefined;
         await this.openSettings();
         return;
       case 'signIn':
-        await this.signIn();
+        await this.signIn(m.server?.trim());
         return;
       case 'cancelSignIn':
         this.cancelSignIn();

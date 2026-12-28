@@ -44,6 +44,25 @@ describe('links from the site', () => {
       expect(packagesOf(`agenteca://open?package=${encodeURIComponent(ref)}`), ref).toEqual([]);
   });
 
+  it('says on which site of a company the extension is', () => {
+    const at = (server: string) =>
+      readLink(`agenteca://open?${new URLSearchParams({ package: 'space:acme-1a2b3c4d/12', server })}`)
+        .server;
+    expect(at('https://agenteca.acme.example/')).toBe('https://agenteca.acme.example');
+    expect(at('https://agenteca.acme.example:8443')).toBe('https://agenteca.acme.example:8443');
+    // Neither what the user could not recognise, nor the public site, where they sign in as before.
+    for (const server of [
+      'https://agenteca.org',
+      'http://agenteca.acme.example',
+      'https://agenteca.org@evil.example',
+      'https://evil.example/?agenteca.acme.example',
+      'javascript:alert(1)',
+      'agenteca.acme.example',
+      `https://${'a'.repeat(300)}.example`,
+    ])
+      expect(at(server), server).toBeUndefined();
+  });
+
   it('ignores anything else', () => {
     expect(packagesOf('agenteca://install?package=pdf@agenteca')).toEqual([]);
     expect(packagesOf('agenteca://open?package=../../etc@agenteca')).toEqual([]);

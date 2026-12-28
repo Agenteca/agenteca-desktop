@@ -798,7 +798,7 @@ function copyBlock(copy: CopyView, redraw: () => void): HTMLElement {
   );
 }
 
-/** The account of the user and their private spaces, or the code to enter on GitHub to sign in. */
+/** The account of the user and their private spaces, or the code to enter to sign in. */
 function settingsBlock(account: AccountView): HTMLElement {
   const post = (message: FromWebview) => () => vscode.postMessage(message);
   const code = account.code;
@@ -812,7 +812,19 @@ function settingsBlock(account: AccountView): HTMLElement {
         h(
           'div',
           { class: 'row' },
-          h('b', {}, a.where ? format(s.signedInAt, a.login, a.where) : format(s.signedInAs, a.login)),
+          h(
+            'div',
+            {},
+            h('b', {}, a.where ? format(s.signedInAt, a.login, a.where) : format(s.signedInAs, a.login)),
+            a.expired ? h('p', {}, s.signInEnded) : null,
+          ),
+          a.expired && !code
+            ? h(
+                'button',
+                { class: 'btn accent', onclick: post({ type: 'signIn', server: a.url }) },
+                s.signInAgain,
+              )
+            : null,
           h('button', { class: 'btn', onclick: post({ type: 'signOut', registry: a.registry }) }, s.signOut),
         ),
       ),
@@ -821,7 +833,7 @@ function settingsBlock(account: AccountView): HTMLElement {
         ? h(
             'div',
             {},
-            h('p', {}, s.codeText),
+            h('p', {}, format(s.codeText, code.place)),
             h('p', { class: 'code' }, code.text),
             h(
               'div',
@@ -829,20 +841,29 @@ function settingsBlock(account: AccountView): HTMLElement {
               h(
                 'button',
                 { class: 'btn accent', onclick: post({ type: 'openGitHub' }) },
-                `${s.openGitHub} ↗`,
+                `${format(s.openGitHub, code.place)} ↗`,
               ),
               h('button', { class: 'btn', onclick: post({ type: 'cancelSignIn' }) }, s.cancel),
             ),
-            h('p', { class: 'muted', role: 'status' }, s.codeWait),
+            h('p', { class: 'muted', role: 'status' }, format(s.codeWait, code.place)),
           )
-        : !account.signedIn || account.problem
-          ? h(
+        : account.signedIn
+          ? null
+          : h(
               'div',
               { class: 'actions' },
-              h('button', { class: 'btn accent', onclick: post({ type: 'signIn' }) }, s.signIn),
-            )
-          : null,
+              account.accounts.length > 0
+                ? h('button', { class: 'btn', onclick: post({ type: 'signIn' }) }, s.signInPublic)
+                : h(
+                    'button',
+                    { class: account.asked ? 'btn' : 'btn accent', onclick: post({ type: 'signIn' }) },
+                    s.signIn,
+                  ),
+            ),
     ),
+    code || (account.server === undefined && account.accounts.some((a) => a.where))
+      ? null
+      : companyBox(account),
     account.accounts.length > 0
       ? box(
           s.spaces,
@@ -873,6 +894,36 @@ function settingsBlock(account: AccountView): HTMLElement {
           ),
         )
       : null,
+  );
+}
+
+/** Signing in to the site that a company has for itself, by its address. */
+function companyBox(account: AccountView): HTMLElement {
+  const address = h('input', {
+    id: 'company-address',
+    required: true,
+    maxlength: 500,
+    autocomplete: 'off',
+    spellcheck: false,
+    placeholder: s.companyExample,
+    value: account.server ?? '',
+  }) as HTMLInputElement;
+  return box(
+    s.company,
+    h('p', {}, account.asked ? s.companyAsked : s.companyText),
+    h(
+      'form',
+      {
+        class: 'field',
+        onsubmit: (e: Event) => {
+          e.preventDefault();
+          vscode.postMessage({ type: 'signIn', server: address.value });
+        },
+      },
+      h('label', { for: 'company-address' }, s.companyAddress),
+      address,
+      h('button', { class: 'btn accent' }, s.signIn),
+    ),
   );
 }
 

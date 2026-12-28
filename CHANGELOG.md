@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- The site that a company has for itself: in “Settings”, enter its address, then the code on its page. No terminal is needed. A link of this site opens the extension in the app, which first shows the address and sends nothing until you choose “Sign in”.
+- “Settings” says when a sign-in has ended, and “Sign in again” goes back to the same site.
+- The certificates that your computer trusts are accepted, such as those that a company signs itself. When a server cannot be reached, the message gives the reason.
+
 ### Security
 
 - Newer versions of the libraries that build and update the app (`tar`, `minimatch`, `semver`), whose earlier versions have known vulnerabilities.

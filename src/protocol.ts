@@ -210,15 +210,21 @@ export interface CopyView {
 
 /** Who is signed in, and what their private spaces let them do. */
 export interface AccountView {
-  /** `registry`: what to sign out of. `where`: the server, when it is not the official one. */
-  accounts: Array<{ login: string; registry?: string; where?: string }>;
+  /**
+   * `registry`: what to sign out of. `where`: the server, when it is not the official one. `expired`: the
+   * user has to sign in again there.
+   */
+  accounts: Array<{ login: string; url: string; registry?: string; where?: string; expired?: boolean }>;
   /** Signed in to the official catalog, or to what replaces it. */
   signedIn: boolean;
   /** Why the spaces could not be read. */
   problem?: string;
   spaces: Array<{ name: string; role: string; rule: string; webUrl?: string }>;
-  /** What the user enters on GitHub to sign in, while the app waits for it. */
-  code?: { text: string; url: string };
+  /** What the user enters to sign in, on GitHub or on the site of their company, while the app waits for it. */
+  code?: { text: string; url: string; place: string };
+  /** The site of a company to sign in to: what the user typed, or, with `asked`, what a link gave. */
+  server?: string;
+  asked?: boolean;
 }
 
 export interface PanelState {
@@ -279,7 +285,7 @@ export type FromWebview =
   | { type: 'plan'; action: 'install' | 'update' | 'remove' | 'copy'; tools?: ToolId[] }
   | { type: 'apply'; planHash: string }
   | { type: 'settings' }
-  | { type: 'signIn' }
+  | { type: 'signIn'; server?: string }
   | { type: 'cancelSignIn' }
   | { type: 'openGitHub' }
   | { type: 'signOut'; registry?: string }
