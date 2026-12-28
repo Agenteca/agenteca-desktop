@@ -217,7 +217,11 @@ export class AhubService {
   /** The account and its private spaces. Without `ask`, only the servers where there was one are asked. */
   async spaces(ask = false) {
     const env = await this.unwrap((c) => c.spaces({ known: !ask }), false);
-    return { ...this.data(env), unread: unreadSpaces(env) };
+    const data = this.data(env);
+    // Said on the line of the account, with a button to sign in again.
+    const said = data.accounts.some((a) => a.expired);
+    const warnings = env.warnings.filter((w) => !(said && w.code === 'SIGN_IN_EXPIRED'));
+    return { ...data, unread: unreadSpaces({ ...env, warnings }) };
   }
   /**
    * A code to enter on GitHub, or on the site of the company at the address `server`; `finishLogin` then

@@ -70,6 +70,35 @@ describe('service (vraie CLI ahub)', () => {
     ).toContain('Bonjour.');
   });
 
+  it('says once that a sign-in has ended: on its account, when ahub gives it', async () => {
+    const { cwd } = await project();
+    const fake = path.join(cwd, 'ahub.cjs');
+    const service = new AhubService(() => ({
+      ahubPath: process.execPath,
+      binArgs: [fake],
+      tools: [],
+      scope: 'project' as const,
+      cwd,
+    }));
+    const answer = async (account: object) => {
+      const envelope = {
+        schemaVersion: '1.9',
+        command: 'spaces',
+        ok: true,
+        data: {
+          accounts: [{ registry: 'acme', url: 'https://a.example', login: 'lea', ...account }],
+          spaces: [],
+        },
+        warnings: [{ code: 'SIGN_IN_EXPIRED', message: 'x' }],
+        error: null,
+      };
+      await writeFile(fake, `console.log(${JSON.stringify(JSON.stringify(envelope))})`);
+      return (await service.spaces()).unread;
+    };
+    expect(await answer({ expired: true })).toEqual([]);
+    expect(await answer({})).toEqual([expect.stringContaining('no longer valid')]);
+  });
+
   it('says in the plan which names change, and not afterwards', async () => {
     const { cwd, service } = await project();
     const twin = path.join(cwd, 'twin/skills/hello');

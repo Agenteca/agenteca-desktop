@@ -922,7 +922,7 @@ function companyBox(account: AccountView): HTMLElement {
       },
       h('label', { for: 'company-address' }, s.companyAddress),
       address,
-      h('button', { class: 'btn accent' }, s.signIn),
+      h('button', { class: account.server === undefined ? 'btn' : 'btn accent' }, s.signIn),
     ),
   );
 }

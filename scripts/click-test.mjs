@@ -11,7 +11,13 @@
 //   agree     address to call in place of the agreement of the user on GitHub
 //   login, space   what the settings then show
 //   refused   an extension of the public catalog that the space does not accept
-import { execFile } from 'node:child_process';
+// AGENTECA_COMPANY='<JSON>' tries the site that a company has for itself, instead of all that:
+//   server    its address; the app was opened by a link to one of its extensions, with `&server=<address>`
+//   title, skill   its title in the window, and its folder once installed
+//   agree     command that enters, on that site, the code given as its last argument
+//   expire    command that ends the sign-in, as the site does after some days
+//   login, space   what the settings then show
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -175,9 +181,84 @@ async function privateSpace({ title, skill, agree, login, space, refused }) {
   step('signed out: the rule of the space no longer applies');
 }
 
+/** Replaces what is in a field, as with the keyboard. */
+const type = async (selector, text) => {
+  await js(
+    `(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.focus(); e.select(); })()`,
+  );
+  await send('Input.insertText', { text });
+};
+
+/** Someone whose company has its own site: signs in there from a link, again later, then by its address. */
+async function companySite({ server, title, skill, agree, expire, login, space }) {
+  const host = new URL(server).host;
+  const file = path.join(homedir(), '.claude', 'skills', skill, 'SKILL.md');
+  const address = `document.querySelector('#company-address')?.value`;
+  const signedIn = `new RegExp('Signed in as ${login} on ${host}[^]*${space}').test(${detail})`;
+  const enterCode = async (name) => {
+    await until(
+      'the code',
+      `!!document.querySelector('#detail .code') && ${detail}.includes('Enter this code on ${host}')`,
+    );
+    await shot(name);
+    const shown = await js(`document.querySelector('#detail .code').innerText.trim()`);
+    await until('the button to the site', `${detail}.includes('Copy the code and open ${host}')`);
+    execFileSync(agree[0], [...agree.slice(1), shown]);
+  };
+
+  await until('the question of the link', `/The extension you asked for is on this site/.test(${detail})`);
+  await shot('c1-asked');
+  if ((await js(address)) !== server) throw new Error('the address of the link is not shown');
+  if (existsSync(path.join(homedir(), '.config', 'ahub', 'login.json')))
+    throw new Error('a sign-in began before any click');
+  step('a link of the site shows its address, and waits');
+  await click('#detail .field button', '^Sign in$');
+  await enterCode('c2-code');
+  await until('the extension, once signed in', `/Install/.test(${detail}) && /${title}/i.test(${detail})`);
+  await shot('c3-extension');
+  step('signed in without a terminal, the extension of the link is shown');
+  await click('#detail button', '^Install$');
+  await installNow();
+  if (!existsSync(file)) throw new Error(`the skill is not on the disk: ${file}`);
+  await remove(title);
+  if (existsSync(file)) throw new Error(`the skill is still on the disk: ${file}`);
+  step('installed, then removed, by clicks');
+
+  await click('#top button', '^Settings$');
+  await until('the account', signedIn);
+  await shot('c4-settings');
+  execFileSync(expire[0], expire.slice(1));
+  await click('#detail button', '^Look again$');
+  await until('the end of the sign-in', `/Your sign-in has ended/.test(${detail})`);
+  await shot('c5-ended');
+  await click('#detail button', '^Sign in again$');
+  await enterCode('c6-again');
+  await until('the account, back', `${signedIn} && !/Your sign-in has ended/.test(${detail})`);
+  await shot('c7-back');
+  step('told that the sign-in has ended, signed in again on the same site');
+
+  await click('#detail button', '^Sign out$');
+  await until('the end of the sign-out', `/needs no account/.test(${detail})`);
+  await type('#company-address', 'nothing.invalid');
+  await click('#detail .field button', '^Sign in$');
+  await until(
+    'why it fails',
+    `/nothing\\.invalid cannot be found/.test(document.querySelector('.notice.danger')?.innerText ?? '')`,
+  );
+  await shot('c8-wrong');
+  if ((await js(address)) !== 'nothing.invalid') throw new Error('the address typed is lost');
+  await type('#company-address', host);
+  await click('#detail .field button', '^Sign in$');
+  await enterCode('c9-typed');
+  await until('the account, from the address typed', signedIn);
+  await shot('c10-typed-account');
+  step('signed in by typing the address, after a mistake');
+}
+
 let code = 0;
 try {
-  if (process.env.AGENTECA_SPACE) await privateSpace(JSON.parse(process.env.AGENTECA_SPACE));
+  if (process.env.AGENTECA_COMPANY) await companySite(JSON.parse(process.env.AGENTECA_COMPANY));
+  else if (process.env.AGENTECA_SPACE) await privateSpace(JSON.parse(process.env.AGENTECA_SPACE));
   else await everything();
 } catch (error) {
   console.log(`✗ ${error.message}`);
