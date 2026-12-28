@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 ### Added
 
 - The private space of your company: “Settings”, then “Sign in” shows a code to enter on GitHub. The extensions that the space shows you then appear first in the list, and install like the others. A link of the space opens them in the app, and asks you to sign in when needed.

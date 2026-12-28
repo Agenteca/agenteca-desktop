@@ -1,6 +1,6 @@
 # Privacy policy — Agenteca desktop app
 
-Effective date: 24 December 2026.
+Effective date: 28 December 2026.
 
 This policy covers the Agenteca desktop app for Windows and Linux (this repository) and the `ahub` command line it includes (`@agenteca/cli`, `@agenteca/core`). Questions: <agenteca@proton.me>.
 
