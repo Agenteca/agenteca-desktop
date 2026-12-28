@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Security
+
+- Newer versions of the libraries that build and update the app (`tar`, `minimatch`, `semver`), whose earlier versions have known vulnerabilities.
+
 ## [0.11.0] - 2026-12-28
 
 ### Added
