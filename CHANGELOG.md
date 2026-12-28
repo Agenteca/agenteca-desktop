@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-28
+
 ### Added
 
 - The site that a company has for itself: in “Settings”, enter its address, then the code on its page. No terminal is needed. A link of this site opens the extension in the app, which first shows the address and sends nothing until you choose “Sign in”.
