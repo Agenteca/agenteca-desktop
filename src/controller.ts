@@ -353,10 +353,7 @@ export class Controller {
     this.panel = { title: card?.title ?? ref, busy: t('Reading the catalog…') };
     this.post({ type: 'panel', state: this.panel });
     try {
-      const [pack, installed] = await Promise.all([
-        this.service.pack(ref),
-        this.nowInstalled(),
-      ]);
+      const [pack, installed] = await Promise.all([this.service.pack(ref), this.nowInstalled()]);
       if (id !== this.panelId) return;
       const packages = pack ? packChoices(pack) : [];
       const refs = packages.map(catalogRef);
@@ -377,10 +374,7 @@ export class Controller {
   /** Shows the selection once the whole catalog and the installed extensions are known. */
   private async readDirectory(id: number): Promise<void> {
     try {
-      const [found, installed] = await Promise.all([
-        this.service.search(''),
-        this.nowInstalled(),
-      ]);
+      const [found, installed] = await Promise.all([this.service.search(''), this.nowInstalled()]);
       if (id !== this.panelId) return;
       this.directory = found.results;
       this.installedData = installed;
