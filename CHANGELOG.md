@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The lists and the open page follow what is done elsewhere: an extension installed or removed with `ahub` in a terminal, by an AI assistant or by switching to another git branch shows in the app within two seconds.
+
 ## [0.13.0] - 2026-12-29
 
 ### Added

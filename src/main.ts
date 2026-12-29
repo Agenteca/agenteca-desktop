@@ -178,7 +178,7 @@ async function main(): Promise<void> {
   win.on('closed', () => {
     win = undefined;
   });
-  app.on('will-quit', () => controller.cancelSignIn());
+  app.on('will-quit', () => controller.close());
   app.on('second-instance', (_event, args) => {
     if (win?.isMinimized()) win.restore();
     win?.focus();

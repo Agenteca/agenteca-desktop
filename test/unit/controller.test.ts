@@ -71,6 +71,7 @@ async function setup(overrides: Partial<Record<keyof AhubService, unknown>> = {}
   const dir = await mkdtemp(path.join(os.tmpdir(), 'agenteca-desktop-ctl-'));
   dirs.push(dir);
   const service = {
+    lockFile: vi.fn(() => undefined),
     installed: vi.fn(async () => []),
     outdated: vi.fn(async () => []),
     search: vi.fn(async () => ({ results, failures: [] })),
@@ -115,6 +116,8 @@ async function setup(overrides: Partial<Record<keyof AhubService, unknown>> = {}
         : Extract<ToWebview, { type: 'context' }>['state'];
   return { controller, service, ui, settings, sent, last, dir };
 }
+
+const FILES = { direct: true, files: [], mergedFiles: [], targets: ['claude'], source: 'git' };
 
 describe('controller of the window', () => {
   it('starts for the user, in every project, and lists the catalog', async () => {
@@ -181,6 +184,76 @@ describe('controller of the window', () => {
     expect(service.info).toHaveBeenCalledWith('pdf@agenteca');
     expect(last('panel')!.pkg?.webUrl).toBe('https://agenteca.org/packages/5');
     expect(service.plan).toHaveBeenCalledWith('remove', ['github.com/a/pdf'], undefined, [], undefined);
+  });
+
+  it('follows what is installed or removed elsewhere, on the lists and on the page', async () => {
+    const pdf = { identity: 'github.com/anthropics/skills/skills/pdf', name: 'pdf', ...FILES };
+    let there: unknown[] = [];
+    const { controller, service, last } = await setup({ installed: vi.fn(async () => there) });
+    await controller.receive({ type: 'ready' });
+    await controller.receive({ type: 'open', ref: 'pdf@agenteca' });
+    expect(last('panel')!.pkg!.installed).toBe(false);
+
+    there = [pdf];
+    await controller.changedElsewhere();
+    expect(last('panel')!.pkg!.installed).toBe(true);
+    expect(last('sidebar').installed.map((c) => c.name)).toEqual(['pdf']);
+    // The page itself is not read again: only what is installed changed.
+    expect(service.info).toHaveBeenCalledTimes(1);
+
+    // “pdf is installed” goes away with what it said.
+    there = [];
+    await controller.receive({ type: 'plan', action: 'install' });
+    there = [pdf];
+    await controller.receive({ type: 'apply', planHash: plan.planHash });
+    expect(last('panel')).toMatchObject({ done: expect.any(String), pkg: { installed: true } });
+    there = [];
+    await controller.changedElsewhere();
+    expect(last('panel')!.pkg!.installed).toBe(false);
+    expect(last('panel')).not.toHaveProperty('done');
+
+    // A plan the user is reading stays on the screen.
+    await controller.receive({ type: 'plan', action: 'install' });
+    there = [pdf];
+    await controller.changedElsewhere();
+    expect(last('panel')!.plan).toBeDefined();
+  });
+
+  it('keeps the choices of a pack when something is installed elsewhere', async () => {
+    let there: unknown[] = [];
+    const { controller, last } = await setup({
+      installed: vi.fn(async () => there),
+      pack: vi.fn(async () => ({
+        ...PACK,
+        packages: results.map((r) => ({ ...r, source: `a/${r.name}` })),
+      })),
+    });
+    await controller.receive({ type: 'ready' });
+    await controller.receive({ type: 'openPack', ref: 'writing@agenteca' });
+    await controller.receive({ type: 'toggle', ref: 'review@agenteca' });
+    there = [{ identity: 'github.com/a/pdf', name: 'pdf', ...FILES }];
+    await controller.changedElsewhere();
+    const items = last('panel')!.selection!.items;
+    expect(items.map((i) => [i.ref, i.checked])).toEqual([
+      ['pdf@agenteca', false],
+      ['review@agenteca', false],
+    ]);
+    expect(items[0]!.note).toBeTruthy();
+  });
+
+  it('does not take its own changes for those of someone else', async () => {
+    const { controller, service, last } = await setup();
+    await controller.receive({ type: 'ready' });
+    await controller.receive({ type: 'act', ref: 'pdf@agenteca', action: 'install' });
+    vi.mocked(service.apply).mockImplementationOnce(async () => {
+      vi.mocked(service.search).mockClear();
+      await controller.changedElsewhere();
+      expect(service.search).not.toHaveBeenCalled();
+      return { ...plan, applied: true, notices: [] } as never;
+    });
+    await controller.receive({ type: 'apply', planHash: plan.planHash });
+    expect(last('panel')!.done).toContain('pdf is installed.');
+    expect(service.search).toHaveBeenCalledTimes(1);
   });
 
   it('refuses to apply a plan blocked by the security check', async () => {

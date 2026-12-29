@@ -14,6 +14,7 @@ import type {
 } from './protocol';
 import { type AhubService, type ChangeKind, type CopySource, UserError } from './service';
 import { type Asked, called } from './plain';
+import { LockWatch } from './lock-watch';
 import type { Settings } from './settings';
 import {
   accountView,
@@ -96,6 +97,9 @@ export class Controller {
   private wanted: string | undefined;
   /** The site of a company to sign in to: typed by the user, or given by a link (`asked`). */
   private site: { server: string; asked?: true } | undefined;
+  /** A plan is being applied: what changes on the disk comes from here, and the lists are read afterwards. */
+  private applying = false;
+  private readonly lock = new LockWatch(() => void this.changedElsewhere());
   private loadId = 0;
   private panelId = 0;
 
@@ -147,6 +151,7 @@ export class Controller {
 
   async load(): Promise<void> {
     const id = ++this.loadId;
+    this.lock.reading(this.service.lockFile());
     this.sidebar = { ...this.sidebar, loading: true };
     this.post({ type: 'sidebar', state: this.sidebar });
     const failure = (e: unknown) => {
@@ -189,6 +194,33 @@ export class Controller {
     if (!error) delete this.sidebar.error;
     this.sidebar.catalog = this.filtered();
     this.post({ type: 'sidebar', state: this.sidebar });
+  }
+
+  /** Extensions were installed or removed elsewhere: the lists are read again, and the page follows. */
+  async changedElsewhere(): Promise<void> {
+    if (this.applying) return;
+    const id = this.panelId;
+    const [installed] = await Promise.all([this.service.installed().catch(() => undefined), this.load()]);
+    // A plan on the screen stays there: ahub refuses it if it no longer holds.
+    if (!installed || id !== this.panelId || !this.panel || this.panel.plan || this.panel.busy) return;
+    this.installedData = installed;
+    // “… is installed”, said of an earlier change, may have become false.
+    const done = undefined;
+    if (this.selection) this.setPanel({ selection: this.selected(), done });
+    else if (this.copy) {
+      this.setPanel({ done });
+      await this.readSkills(id);
+    } else if (this.open && this.panel.pkg) {
+      const there = installedAs(installed, this.open.identity ?? '', this.open.ref);
+      this.open.identity = there?.identity ?? this.open.identity;
+      this.setPanel({ pkg: { ...this.panel.pkg, installed: there !== undefined }, done });
+    }
+  }
+
+  /** Stops what goes on by itself, when the app closes. */
+  close(): void {
+    this.cancelSignIn();
+    this.lock.stop();
   }
 
   private card(ref: string) {
@@ -423,7 +455,7 @@ export class Controller {
     }
   }
 
-  /** Stops waiting for the user; also when the app closes. */
+  /** Stops waiting for the user. */
   cancelSignIn(): void {
     this.signing?.wait.abort();
     this.signing = undefined;
@@ -585,6 +617,7 @@ export class Controller {
     if (this.kind === 'copy' && !source) return;
     const asked = this.asked();
     this.setPanel({ busy: t('Working…') });
+    this.applying = true;
     try {
       const done =
         this.kind === 'copy'
@@ -616,6 +649,8 @@ export class Controller {
       if (this.copy) await this.readSkills(id);
     } catch (e) {
       if (id === this.panelId) this.fail(e);
+    } finally {
+      this.applying = false;
     }
   }
 

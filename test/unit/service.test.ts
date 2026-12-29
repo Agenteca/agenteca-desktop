@@ -64,6 +64,8 @@ describe('service (vraie CLI ahub)', () => {
     // No Agenteca catalog in this project: no notice about install counts.
     expect(done.notices).toEqual([]);
     expect(existsSync(path.join(cwd, '.claude/skills/hello/SKILL.md'))).toBe(true);
+    expect(service.lockFile()).toBe(path.join(cwd, 'apm.lock.yaml'));
+    expect(existsSync(service.lockFile()!)).toBe(true);
     expect((await service.installed()).map((p) => p.name)).toEqual(['local-pkg']);
     expect(
       (await service.info('./local-pkg')).files.find((f) => f.path.endsWith('SKILL.md'))!.text,
@@ -215,5 +217,10 @@ describe('ahub included in the app', () => {
     expect(plan.files.map((f) => f.path)).toEqual([expect.stringContaining('.claude/skills/hello/SKILL.md')]);
     expect(existsSync(path.join(home, '.claude'))).toBe(false);
     expect(await service.installed()).toEqual([]);
+
+    // The file the app follows is the one ahub writes.
+    expect(existsSync(service.lockFile()!)).toBe(false);
+    await service.apply('add', [path.join(cwd, 'local-pkg')], plan.planHash, ['claude']);
+    expect(existsSync(service.lockFile()!)).toBe(true);
   });
 });

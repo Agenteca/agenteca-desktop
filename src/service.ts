@@ -1,4 +1,5 @@
 import os from 'node:os';
+import path from 'node:path';
 import { AhubClient, AhubClientError, type ChangeData, type Envelope, type Tool } from '@agenteca/cli/client';
 import { t } from './l10n';
 
@@ -78,6 +79,15 @@ export class AhubService {
 
   private get global(): boolean {
     return this.config().scope === 'user';
+  }
+
+  /** Where ahub writes what is installed; undefined as long as no project folder is chosen. */
+  lockFile(): string | undefined {
+    const c = this.config();
+    const env = c.env ?? process.env;
+    const folder =
+      c.scope === 'project' ? c.cwd : env.AHUB_USER_DIR || path.join(env.AHUB_HOME || os.homedir(), '.apm');
+    return folder && path.join(folder, 'apm.lock.yaml');
   }
 
   /** Browsing the catalog needs no project folder; installing and listing what is installed do. */
