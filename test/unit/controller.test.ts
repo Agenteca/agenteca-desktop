@@ -331,6 +331,21 @@ describe('controller of the window', () => {
     expect(service.setInstallCount).toHaveBeenCalledWith(false);
   });
 
+  it('passes it on when the installation fails too: ahub says it once', async () => {
+    const failed = (said: string) =>
+      vi.fn().mockRejectedValueOnce(new UserError('No answer', 'RESOLUTION_FAILED', undefined, [said]));
+    const { controller, ui, last } = await setup({ plan: failed('Counts, plan…') });
+    await controller.receive({ type: 'act', ref: 'pdf@agenteca', action: 'install' });
+    expect(last('panel')).toMatchObject({ error: 'No answer' });
+    expect(ui.notify).toHaveBeenCalledWith('Counts, plan…', ['OK', 'Turn off']);
+
+    const second = await setup({ apply: failed('Counts, install…') });
+    await second.controller.receive({ type: 'act', ref: 'pdf@agenteca', action: 'install' });
+    await second.controller.receive({ type: 'apply', planHash: plan.planHash });
+    expect(second.last('panel')).toMatchObject({ error: 'No answer' });
+    expect(second.ui.notify).toHaveBeenCalledWith('Counts, install…', ['OK', 'Turn off']);
+  });
+
   it('moves to a project folder, remembers it, and back to the user', async () => {
     const { controller, settings, last, dir } = await setup();
     await controller.receive({ type: 'chooseProject' });

@@ -601,6 +601,7 @@ export class Controller {
         }),
       });
     } catch (e) {
+      if (e instanceof UserError) void this.explain(e.notices);
       if (id !== this.panelId) return;
       if (e instanceof UserError && e.code === 'NO_TARGET')
         this.setPanel({ busy: undefined, chooseTools: true, plan: undefined });
@@ -655,19 +656,24 @@ export class Controller {
           done: this.doneMessage(asked),
           ...(panel.pkg ? { pkg: { ...panel.pkg, installed: this.kind !== 'remove' } } : {}),
         });
-      // Shown once by ahub: what install counts send, with a way to turn them off at once.
-      for (const notice of done.notices) {
-        const choice = await this.ui.notify(notice, [t('OK'), t('Turn off')]);
-        if (choice === 1) await this.service.setInstallCount(false).catch(() => undefined);
-      }
+      await this.explain(done.notices);
       await this.load();
       if (id !== this.panelId) return;
       if (this.selection) this.setPanel({ selection: this.selected() });
       if (this.copy) await this.readSkills(id);
     } catch (e) {
       if (id === this.panelId) this.fail(e);
+      if (e instanceof UserError) await this.explain(e.notices);
     } finally {
       this.applying = false;
+    }
+  }
+
+  /** Said once by ahub, whether it installed or failed: what it counts, with a way to turn it off at once. */
+  private async explain(notices: string[]): Promise<void> {
+    for (const notice of notices) {
+      const choice = await this.ui.notify(notice, [t('OK'), t('Turn off')]);
+      if (choice === 1) await this.service.setInstallCount(false).catch(() => undefined);
     }
   }
 

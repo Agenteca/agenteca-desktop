@@ -47,6 +47,33 @@ async function project(): Promise<{ cwd: string; service: AhubService }> {
 }
 
 describe('service (vraie CLI ahub)', () => {
+  it('an error carries what ahub had to say to the user', async () => {
+    const { cwd } = await project();
+    const envelope = {
+      ...{ schemaVersion: '1.10', command: 'add', ok: false, data: null },
+      error: { code: 'RESOLUTION_FAILED', message: 'no answer' },
+      warnings: [
+        { code: 'INSTALL_COUNT_NOTICE', message: 'Counts…' },
+        { code: 'OTHER', message: 'something else' },
+      ],
+    };
+    const script = path.join(cwd, 'ahub.cjs');
+    await writeFile(
+      script,
+      `process.stdout.write(${JSON.stringify(JSON.stringify(envelope))}); process.exitCode = 1;`,
+    );
+    const service = new AhubService(() => ({
+      ahubPath: process.execPath,
+      binArgs: [script],
+      tools: [],
+      cwd,
+      scope: 'project',
+    }));
+    const said = { code: 'RESOLUTION_FAILED', notices: ['Counts…'] };
+    await expect(service.plan('add', ['x@y'])).rejects.toMatchObject(said);
+    await expect(service.apply('add', ['x@y'], 'f'.repeat(64))).rejects.toMatchObject(said);
+  });
+
   it('plans then applies, and reads the state again', async () => {
     const { cwd, service } = await project();
     expect(await service.version()).toBe(AHUB_VERSION);
