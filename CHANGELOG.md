@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-29
+
 ### Changed
 
 - The explanation of `ahub` about what it counts, said once, also shows when the first thing that it would tell is an installation that failed. [PRIVACY.md](PRIVACY.md) says what is sent about failures and removals.

@@ -2,7 +2,7 @@
 
 Browse the Agenteca catalog of extensions for AI assistants (skills, agents, commands, automations, MCP servers), see what each one does, install it and keep it up to date — for Claude Code, Codex, GitHub Copilot, Cursor, OpenCode, Gemini CLI, Antigravity, Qwen Code, Kimi Code, Mistral Vibe and more — in a desktop app.
 
-> Version 0.13.1. Download it from [agenteca.org/download](https://agenteca.org/download), or from the [latest release](https://github.com/Agenteca/agenteca-desktop/releases/latest): `Agenteca-Setup.exe` (Windows), `agenteca_amd64.deb` (Ubuntu, Debian) or `Agenteca-x86_64.AppImage` (other distributions). The Windows installer is not signed yet: Windows SmartScreen warns before the first launch. The app is also being prepared for the Microsoft Store and the Snap Store. Once installed, the app tells you when a new version is out.
+> Version 0.14.0. Download it from [agenteca.org/download](https://agenteca.org/download), or from the [latest release](https://github.com/Agenteca/agenteca-desktop/releases/latest): `Agenteca-Setup.exe` (Windows), `agenteca_amd64.deb` (Ubuntu, Debian) or `Agenteca-x86_64.AppImage` (other distributions). The Windows installer is not signed yet: Windows SmartScreen warns before the first launch. The app is also being prepared for the Microsoft Store and the Snap Store. Once installed, the app tells you when a new version is out.
 
 ## Requirements
 
@@ -28,7 +28,7 @@ Installing, updating or removing first shows the **plan**: every file written, c
 
 ## Privacy
 
-The app needs no account (you can sign in, only for the private space of your company) and has no telemetry. It sends your searches to the catalogs, downloads extensions from their repositories, and, after an installation from the Agenteca catalog, an anonymous install count that you can turn off. At start, it asks GitHub whether a newer version of the app exists. Details: [PRIVACY.md](PRIVACY.md).
+The app needs no account (you can sign in, only for the private space of your company) and has no telemetry. It sends your searches to the catalogs, downloads extensions from their repositories, and, for the extensions of the Agenteca catalog, anonymous counts of what is installed, removed or fails to install, that you can turn off. At start, it asks GitHub whether a newer version of the app exists. Details: [PRIVACY.md](PRIVACY.md).
 
 ## Code signing policy
 
