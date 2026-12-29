@@ -292,7 +292,8 @@ export class Controller {
     } catch (e) {
       if (id !== this.panelId) return;
       this.fail(e);
-      return;
+      // A sign-in comes first. Otherwise the plan says by itself what stands in the way, as in the editors.
+      if (e instanceof UserError && e.code === 'AUTH_REQUIRED') return;
     }
     if (action) await this.start(action);
   }
@@ -568,6 +569,8 @@ export class Controller {
   /** What the plan is about: the open extension, or what is ticked. */
   private asked(): Asked[] {
     if (this.panel?.pkg) return [this.panel.pkg];
+    // Its page could not be read: only its name is known.
+    if (this.open && this.open.ref !== ALL) return [{ name: this.panel?.title ?? this.open.ref }];
     const items: Array<Asked & { checked: boolean }> =
       this.panel?.selection?.items ?? this.panel?.copy?.items ?? [];
     return items.filter((i) => i.checked);

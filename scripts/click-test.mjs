@@ -19,6 +19,10 @@
 //   login, space   what the settings then show
 // AGENTECA_WORK='<JSON>' tries a private space with a Google or Microsoft account, on a server that offers it
 // next to GitHub. The same fields, where `server` is the site on which the code is entered.
+// AGENTECA_COUNTS='<JSON>' tries what ahub counts (the counts must be on, with a catalog made for the test):
+//   link, title, skill   an extension that installs, and what it shows
+//   the app was opened by the link of `drawio`, whose repository does not answer
+//   close     command that answers “OK” to the message of the system, which this script cannot reach
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -184,6 +188,39 @@ async function privateSpace({ title, skill, agree, login, space, refused }) {
   step('signed out: the rule of the space no longer applies');
 }
 
+/** Fails, is told what ahub counts, then installs, removes and fails again without a word. */
+async function counts({ link, title, skill, close }) {
+  const file = path.join(homedir(), '.claude', 'skills', skill, 'SKILL.md');
+  const failed = `!!document.querySelector('#detail .notice.danger, #detail .error, [role=alert]')`;
+  const installFromList = async () => {
+    await type('input[type=search]', 'drawio');
+    await until('the search', `/drawio/.test(document.querySelector('.list .item')?.innerText ?? '')`);
+    await click('.list .item button', '^Install$');
+  };
+  await until('why its page cannot be read', failed);
+  await installFromList();
+  await sleep(4000);
+  await until('the failure', failed);
+  await shot('n1-failed');
+  execFileSync(close[0], close.slice(1), { stdio: 'inherit' });
+  step('the first failure is shown, and ahub says once what it counts');
+  openLink(link);
+  await until('the other extension', `/${title}/i.test(${detail})`);
+  await click('#detail button', '^Install$');
+  await installNow();
+  if (!existsSync(file)) throw new Error(`not on the disk: ${file}`);
+  await shot('n2-installed');
+  step('installed by clicks, without the message');
+  await remove(title);
+  if (existsSync(file)) throw new Error(`still on the disk: ${file}`);
+  step('removed by clicks');
+  await click('.tabs button, [role=tab], button', '^Explore$');
+  await installFromList();
+  await until('the failure', `${failed} && /drawio|diagram/i.test(${detail})`);
+  await shot('n3-failed-again');
+  step('failed again, without the message');
+}
+
 /** Replaces what is in a field, as with the keyboard. */
 const type = async (selector, text) => {
   await js(
@@ -306,7 +343,8 @@ async function companySite({ server, title, skill, agree, expire, login, space }
 
 let code = 0;
 try {
-  if (process.env.AGENTECA_WORK) await workAccount(JSON.parse(process.env.AGENTECA_WORK));
+  if (process.env.AGENTECA_COUNTS) await counts(JSON.parse(process.env.AGENTECA_COUNTS));
+  else if (process.env.AGENTECA_WORK) await workAccount(JSON.parse(process.env.AGENTECA_WORK));
   else if (process.env.AGENTECA_COMPANY) await companySite(JSON.parse(process.env.AGENTECA_COMPANY));
   else if (process.env.AGENTECA_SPACE) await privateSpace(JSON.parse(process.env.AGENTECA_SPACE));
   else await everything();

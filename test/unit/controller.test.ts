@@ -346,6 +346,24 @@ describe('controller of the window', () => {
     expect(second.ui.notify).toHaveBeenCalledWith('Counts, install…', ['OK', 'Turn off']);
   });
 
+  it('goes on to the plan of an extension whose page cannot be read, except before a sign-in', async () => {
+    const unread = (code: string) => vi.fn(async () => Promise.reject(new UserError('no', code)));
+    const { controller, service, last } = await setup({ info: unread('GIT_FAILED') });
+    await controller.openPackage('pdf@agenteca');
+    expect(last('panel')).toMatchObject({ error: 'no' });
+    expect(service.plan).not.toHaveBeenCalled();
+    await controller.receive({ type: 'act', ref: 'pdf@agenteca', action: 'install' });
+    expect(last('panel')!.plan).toBeDefined();
+    expect(last('panel')!.error).toBeUndefined();
+    await controller.receive({ type: 'apply', planHash: plan.planHash });
+    expect(last('panel')!.done).toContain('is installed.');
+
+    const second = await setup({ info: unread('AUTH_REQUIRED') });
+    await second.controller.receive({ type: 'act', ref: 'pdf@agenteca', action: 'install' });
+    expect(second.service.plan).not.toHaveBeenCalled();
+    expect(second.last('panel')).toMatchObject({ signIn: true });
+  });
+
   it('moves to a project folder, remembers it, and back to the user', async () => {
     const { controller, settings, last, dir } = await setup();
     await controller.receive({ type: 'chooseProject' });
