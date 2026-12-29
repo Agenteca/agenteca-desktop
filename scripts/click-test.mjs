@@ -34,6 +34,7 @@ const LINK_NAMES =
   'agenteca://open?package=commercial-legal@agenteca&package=privacy-legal@agenteca&pack=legal';
 const SAME_NAME = ['cold-start-interview', 'privacy-legal-cold-start-interview'];
 const CARD = 'Check client identity';
+const NAME = 'finance-operations@agenteca';
 const SKILLS = ['kyc-doc-parse', 'kyc-rules'];
 
 const [port, out, ...opener] = process.argv.slice(2);
@@ -316,6 +317,35 @@ try {
 await Promise.race([send('Browser.close'), sleep(3000)]);
 process.exit(code);
 
+/** AGENTECA_AHUB: `dist/bin.js` of ahub, to change the same extensions outside the app, as in a terminal. */
+async function elsewhere() {
+  const ahub = (...args) =>
+    new Promise((resolve, reject) => {
+      execFile('node', [process.env.AGENTECA_AHUB, ...args, '--global', '--yes'], (error, out, err) =>
+        error ? reject(new Error(`ahub ${args.join(' ')}: ${out}${err}`)) : resolve(),
+      );
+    });
+  const offers = (name) =>
+    `[...document.querySelectorAll('#detail button')].some((e) => e.innerText.trim() === '${name}' && !e.disabled)`;
+  await ahub('remove', NAME);
+  await until(
+    'the page after a removal in a terminal',
+    `${offers('Install')} && !${offers('Remove')}`,
+    20_000,
+  );
+  if (await js(`/is installed/i.test(document.querySelector('.notice.ok')?.innerText ?? '')`))
+    throw new Error('the page still says that the extension is installed');
+  await shot('6-removed-elsewhere');
+  await click('.tabs button, [role=tab], button', '^My extensions');
+  const listed = `[...document.querySelectorAll('.list .item')].some((e) => /${CARD}/.test(e.innerText))`;
+  await until('the list without it', `!(${listed})`, 20_000);
+  await ahub('add', NAME, '--tool', 'claude');
+  await until('the list with it again', listed, 20_000);
+  await until('the page after an installation in a terminal', offers('Remove'), 20_000);
+  await shot('6-installed-elsewhere');
+  step('removed, then installed again in a terminal: the open page and the list follow');
+}
+
 async function everything() {
   await until('the page of the link that opened the app', `/${CARD}/.test(${detail})`);
   await shot('1-link-cold');
@@ -424,6 +454,8 @@ async function everything() {
   if (written.length < SKILLS.length)
     throw new Error(`skills missing on the disk: ${written.join(', ') || 'none'}`);
   step(`installed by clicks: ${written.join(', ')}`);
+
+  if (process.env.AGENTECA_AHUB) await elsewhere();
 
   await remove(CARD);
   const left = skillFolders();
