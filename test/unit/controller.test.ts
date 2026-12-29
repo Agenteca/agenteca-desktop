@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { ChangeData, InfoData, SearchResultData } from '@agenteca/cli/client';
@@ -217,6 +217,47 @@ describe('controller of the window', () => {
     there = [pdf];
     await controller.changedElsewhere();
     expect(last('panel')!.plan).toBeDefined();
+  });
+
+  it('tells the page what the lists were the first to see, once the page is free', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'agenteca-desktop-lock-'));
+    dirs.push(dir);
+    const file = path.join(dir, 'apm.lock.yaml');
+    const pdf = { identity: 'github.com/anthropics/skills/skills/pdf', name: 'pdf', ...FILES };
+    let there: unknown[] = [];
+    const change = async (now: unknown[]) => {
+      there = now;
+      await writeFile(file, JSON.stringify(now));
+    };
+    const { controller, service, last } = await setup({
+      installed: vi.fn(async () => there),
+      lockFile: vi.fn(() => file),
+    });
+    try {
+      await controller.receive({ type: 'ready' });
+      await controller.receive({ type: 'open', ref: 'pdf@agenteca' });
+      await change([pdf]);
+      await controller.load();
+      await vi.waitFor(() => expect(last('panel')!.pkg!.installed).toBe(true));
+
+      // A plan stays on the screen; the page follows when it is closed.
+      await controller.receive({ type: 'plan', action: 'remove' });
+      await change([]);
+      await controller.load();
+      expect(last('panel')).toMatchObject({ plan: expect.anything(), pkg: { installed: true } });
+      await controller.receive({ type: 'cancel' });
+      await vi.waitFor(() => expect(last('panel')!.pkg!.installed).toBe(false));
+
+      // And the lists follow a page that opens before them.
+      await change([pdf]);
+      vi.mocked(service.outdated).mockClear();
+      await controller.receive({ type: 'open', ref: 'pdf@agenteca' });
+      expect(last('panel')!.pkg!.installed).toBe(true);
+      await vi.waitFor(() => expect(last('sidebar').installed.map((c) => c.name)).toEqual(['pdf']));
+      expect(service.outdated).toHaveBeenCalledTimes(1);
+    } finally {
+      controller.close();
+    }
   });
 
   it('keeps the choices of a pack when something is installed elsewhere', async () => {

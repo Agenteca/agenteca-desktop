@@ -100,6 +100,9 @@ export class Controller {
   /** A plan is being applied: what changes on the disk comes from here, and the lists are read afterwards. */
   private applying = false;
   private readonly lock = new LockWatch(() => void this.changedElsewhere());
+  /** Something changed elsewhere while the page was busy, or showed a plan: it follows once it is free. */
+  private behind = false;
+  private followId = 0;
   private loadId = 0;
   private panelId = 0;
 
@@ -135,6 +138,7 @@ export class Controller {
       if (v === undefined) delete (next as unknown as Record<string, unknown>)[k];
     this.panel = next;
     this.post({ type: 'panel', state: this.panel });
+    if (this.behind && !this.applying && !next.plan && !next.busy) void this.follow();
   }
 
   // --- List ----------------------------------------------------------------
@@ -151,7 +155,7 @@ export class Controller {
 
   async load(): Promise<void> {
     const id = ++this.loadId;
-    this.lock.reading(this.service.lockFile());
+    if (this.lock.reading(this.service.lockFile())) void this.follow();
     this.sidebar = { ...this.sidebar, loading: true };
     this.post({ type: 'sidebar', state: this.sidebar });
     const failure = (e: unknown) => {
@@ -198,11 +202,22 @@ export class Controller {
 
   /** Extensions were installed or removed elsewhere: the lists are read again, and the page follows. */
   async changedElsewhere(): Promise<void> {
-    if (this.applying) return;
-    const id = this.panelId;
-    const [installed] = await Promise.all([this.service.installed().catch(() => undefined), this.load()]);
+    if (!this.applying) await Promise.all([this.follow(), this.load()]);
+  }
+
+  /** What is installed changed elsewhere: only what the page says of it is read again. */
+  private async follow(): Promise<void> {
+    if (this.applying || !this.panel) return;
     // A plan on the screen stays there: ahub refuses it if it no longer holds.
-    if (!installed || id !== this.panelId || !this.panel || this.panel.plan || this.panel.busy) return;
+    const held = () => this.panel?.plan !== undefined || this.panel?.busy !== undefined;
+    this.behind = held();
+    if (this.behind) return;
+    const id = this.panelId;
+    const turn = ++this.followId;
+    const installed = await this.service.installed().catch(() => undefined);
+    if (!installed || turn !== this.followId || id !== this.panelId || !this.panel || this.applying) return;
+    this.behind = held();
+    if (this.behind) return;
     this.installedData = installed;
     // “… is installed”, said of an earlier change, may have become false.
     const done = undefined;
@@ -215,6 +230,12 @@ export class Controller {
       this.open.identity = there?.identity ?? this.open.identity;
       this.setPanel({ pkg: { ...this.panel.pkg, installed: there !== undefined }, done });
     }
+  }
+
+  /** What is installed, for a page that opens. It may be the first to see a change: the lists follow it. */
+  private async nowInstalled(): Promise<InstalledPackageData[]> {
+    if (this.lock.reading(this.service.lockFile())) void this.load();
+    return this.service.installed().catch(() => []);
   }
 
   /** Stops what goes on by itself, when the app closes. */
@@ -236,6 +257,7 @@ export class Controller {
     this.copy = undefined;
     this.tools = undefined;
     this.overwrite = [];
+    this.behind = false;
     return ++this.panelId;
   }
 
@@ -257,7 +279,7 @@ export class Controller {
     try {
       const [info, installed] = await Promise.all([
         this.service.info(entry ? catalogRef(entry) : ref),
-        this.service.installed().catch(() => []),
+        this.nowInstalled(),
       ]);
       if (id !== this.panelId) return;
       const there = installedAs(installed, info.identity, ref);
@@ -333,7 +355,7 @@ export class Controller {
     try {
       const [pack, installed] = await Promise.all([
         this.service.pack(ref),
-        this.service.installed().catch(() => []),
+        this.nowInstalled(),
       ]);
       if (id !== this.panelId) return;
       const packages = pack ? packChoices(pack) : [];
@@ -357,7 +379,7 @@ export class Controller {
     try {
       const [found, installed] = await Promise.all([
         this.service.search(''),
-        this.service.installed().catch(() => []),
+        this.nowInstalled(),
       ]);
       if (id !== this.panelId) return;
       this.directory = found.results;
@@ -631,6 +653,7 @@ export class Controller {
               this.pack(),
             );
       this.overwrite = [];
+      this.behind = false;
       if (id === this.panelId)
         this.setPanel({
           busy: undefined,

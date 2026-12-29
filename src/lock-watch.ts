@@ -30,14 +30,20 @@ export class LockWatch {
     this.changed();
   };
 
-  /** The lists are about to be read from `file`: only what differs from it now is a change. */
-  reading(file: string | undefined): void {
-    if (file !== this.file) {
+  /**
+   * What is installed is about to be read, as `file` tells it: only what differs from it now is a change.
+   * Answers whether it already differed from the last reading, which whoever reads tells the rest of the window.
+   */
+  reading(file: string | undefined): boolean {
+    const same = file === this.file;
+    if (!same) {
       this.stop();
       this.file = file;
       if (file) watchFile(file, { interval: this.interval, persistent: false }, this.look);
     }
+    const before = this.known;
     this.known = this.content();
+    return same && before !== this.known;
   }
 
   stop(): void {

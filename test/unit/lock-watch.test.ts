@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ afterEach(() => watch?.stop());
 afterAll(() => rm(dir, { recursive: true, force: true }));
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Written in one go: the watch never sees a file half written.
 describe('extensions changed elsewhere', () => {
   it('are told once, even in a folder that did not exist', async () => {
     const changed = vi.fn();
@@ -21,12 +23,13 @@ describe('extensions changed elsewhere', () => {
     watch = new LockWatch(changed, 20);
     watch.reading(file);
     await mkdir(folder);
-    await writeFile(file, 'one');
+    writeFileSync(file, 'one');
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1), 3000);
 
-    // Written by the app itself, which reads the lists right after.
-    await writeFile(file, 'two!');
-    watch.reading(file);
+    // Whoever reads the lists before the next look is told of the change, and tells the others.
+    writeFileSync(file, 'two!');
+    expect(watch.reading(file)).toBe(true);
+    expect(watch.reading(file)).toBe(false);
     await pause(150);
     expect(changed).toHaveBeenCalledTimes(1);
 
@@ -39,12 +42,14 @@ describe('extensions changed elsewhere', () => {
     const [first, second] = [path.join(dir, 'first.yaml'), path.join(dir, 'second.yaml')];
     watch = new LockWatch(changed, 20);
     watch.reading(first);
-    watch.reading(second);
-    await writeFile(first, 'one');
+    // Another folder is not a change.
+    writeFileSync(second, 'zero');
+    expect(watch.reading(second)).toBe(false);
+    writeFileSync(first, 'one');
     await pause(150);
     expect(changed).not.toHaveBeenCalled();
     watch.reading(undefined);
-    await writeFile(second, 'one');
+    writeFileSync(second, 'one');
     await pause(150);
     expect(changed).not.toHaveBeenCalled();
   });
