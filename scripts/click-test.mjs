@@ -17,6 +17,8 @@
 //   agree     command that enters, on that site, the code given as its last argument
 //   expire    command that ends the sign-in, as the site does after some days
 //   login, space   what the settings then show
+// AGENTECA_WORK='<JSON>' tries a private space with a Google or Microsoft account, on a server that offers it
+// next to GitHub. The same fields, where `server` is the site on which the code is entered.
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -189,22 +191,68 @@ const type = async (selector, text) => {
   await send('Input.insertText', { text });
 };
 
+/** Waits for the code to enter on a site, then enters it there with the command of the test. */
+const enterCode = async (host, agree, name) => {
+  await until(
+    'the code',
+    `!!document.querySelector('#detail .code') && ${detail}.includes('Enter this code on ${host}')`,
+  );
+  await shot(name);
+  const shown = await js(`document.querySelector('#detail .code').innerText.trim()`);
+  await until('the button to the site', `${detail}.includes('Copy the code and open ${host}')`);
+  execFileSync(agree[0], [...agree.slice(1), shown]);
+};
+
+/** Someone whose account is the one of their company: takes it instead of GitHub, and finds it again later. */
+async function workAccount({ server, title, skill, agree, expire, login, space }) {
+  const host = new URL(server).host;
+  const file = path.join(homedir(), '.claude', 'skills', skill, 'SKILL.md');
+  const signedIn = `new RegExp('Signed in as ${login}[^]*${space}').test(${detail})`;
+  await until('the question of the link', `/comes from a private space/.test(${detail})`);
+  await click('#detail button', '^Sign in$');
+  await until('the code of GitHub', `${detail}.includes('Enter this code on GitHub')`);
+  await until('the other way', `/Google or Microsoft account/.test(${detail})`);
+  await shot('w1-github');
+  await click('#detail button', '^Sign in with my work account$');
+  await enterCode(host, agree, 'w2-work');
+  if (/Google or Microsoft account/.test(await js(detail))) throw new Error('the same way is offered twice');
+  await until('the extension, once signed in', `/Install/.test(${detail}) && /${title}/i.test(${detail})`);
+  await shot('w3-extension');
+  step('signed in with a work account in place of GitHub, the extension of the link is shown');
+  await click('#detail button', '^Install$');
+  await installNow();
+  if (!existsSync(file)) throw new Error(`the skill of the space is not on the disk: ${file}`);
+  await remove(title);
+  if (existsSync(file)) throw new Error(`the skill of the space is still on the disk: ${file}`);
+  step('installed, then removed, by clicks');
+
+  await click('#top button', '^Settings$');
+  await until('the account', signedIn);
+  await shot('w4-settings');
+  execFileSync(expire[0], expire.slice(1));
+  await click('#detail button', '^Look again$');
+  await until('the end of the sign-in', `/Your sign-in has ended/.test(${detail})`);
+  await shot('w5-ended');
+  await click('#detail button', '^Sign in again$');
+  await enterCode(host, agree, 'w6-again');
+  await until('the account, back', `${signedIn} && !/Your sign-in has ended/.test(${detail})`);
+  step('told that the sign-in has ended, signed in again with the same work account');
+  await click('#detail button', '^Sign out$');
+  await until('the end of the sign-out', `/needs no account/.test(${detail})`);
+  await click('#detail .actions button', '^Sign in$');
+  await until('GitHub first, once signed out', `${detail}.includes('Enter this code on GitHub')`);
+  await click('#detail button', '^Cancel$');
+  await until('no code any more', `!document.querySelector('#detail .code')`);
+  await shot('w7-signed-out');
+  step('signed out; the next sign-in begins with GitHub, and can be cancelled');
+}
+
 /** Someone whose company has its own site: signs in there from a link, again later, then by its address. */
 async function companySite({ server, title, skill, agree, expire, login, space }) {
   const host = new URL(server).host;
   const file = path.join(homedir(), '.claude', 'skills', skill, 'SKILL.md');
   const address = `document.querySelector('#company-address')?.value`;
   const signedIn = `new RegExp('Signed in as ${login} on ${host}[^]*${space}').test(${detail})`;
-  const enterCode = async (name) => {
-    await until(
-      'the code',
-      `!!document.querySelector('#detail .code') && ${detail}.includes('Enter this code on ${host}')`,
-    );
-    await shot(name);
-    const shown = await js(`document.querySelector('#detail .code').innerText.trim()`);
-    await until('the button to the site', `${detail}.includes('Copy the code and open ${host}')`);
-    execFileSync(agree[0], [...agree.slice(1), shown]);
-  };
 
   await until('the question of the link', `/The extension you asked for is on this site/.test(${detail})`);
   await shot('c1-asked');
@@ -213,7 +261,7 @@ async function companySite({ server, title, skill, agree, expire, login, space }
     throw new Error('a sign-in began before any click');
   step('a link of the site shows its address, and waits');
   await click('#detail .field button', '^Sign in$');
-  await enterCode('c2-code');
+  await enterCode(host, agree, 'c2-code');
   await until('the extension, once signed in', `/Install/.test(${detail}) && /${title}/i.test(${detail})`);
   await shot('c3-extension');
   step('signed in without a terminal, the extension of the link is shown');
@@ -232,7 +280,7 @@ async function companySite({ server, title, skill, agree, expire, login, space }
   await until('the end of the sign-in', `/Your sign-in has ended/.test(${detail})`);
   await shot('c5-ended');
   await click('#detail button', '^Sign in again$');
-  await enterCode('c6-again');
+  await enterCode(host, agree, 'c6-again');
   await until('the account, back', `${signedIn} && !/Your sign-in has ended/.test(${detail})`);
   await shot('c7-back');
   step('told that the sign-in has ended, signed in again on the same site');
@@ -249,7 +297,7 @@ async function companySite({ server, title, skill, agree, expire, login, space }
   if ((await js(address)) !== 'nothing.invalid') throw new Error('the address typed is lost');
   await type('#company-address', host);
   await click('#detail .field button', '^Sign in$');
-  await enterCode('c9-typed');
+  await enterCode(host, agree, 'c9-typed');
   await until('the account, from the address typed', signedIn);
   await shot('c10-typed-account');
   step('signed in by typing the address, after a mistake');
@@ -257,7 +305,8 @@ async function companySite({ server, title, skill, agree, expire, login, space }
 
 let code = 0;
 try {
-  if (process.env.AGENTECA_COMPANY) await companySite(JSON.parse(process.env.AGENTECA_COMPANY));
+  if (process.env.AGENTECA_WORK) await workAccount(JSON.parse(process.env.AGENTECA_WORK));
+  else if (process.env.AGENTECA_COMPANY) await companySite(JSON.parse(process.env.AGENTECA_COMPANY));
   else if (process.env.AGENTECA_SPACE) await privateSpace(JSON.parse(process.env.AGENTECA_SPACE));
   else await everything();
 } catch (error) {

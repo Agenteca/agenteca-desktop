@@ -225,11 +225,15 @@ export class AhubService {
   }
   /**
    * A code to enter on GitHub, or on the site of the company at the address `server`; `finishLogin` then
-   * waits for the agreement of the user. The address it takes is the one that comes with the code.
+   * waits for the agreement of the user. The address it takes is the one that comes with the code. `work`:
+   * with a Google or Microsoft account of their company.
    */
-  async beginLogin(server?: string) {
+  async beginLogin(server?: string, work = false) {
     const { code, url } = this.data(
-      await this.unwrap((c) => c.beginLogin(server === undefined ? {} : { server }), false),
+      await this.unwrap(
+        (c) => c.beginLogin({ ...(server === undefined ? {} : { server }), ...(work ? { work } : {}) }),
+        false,
+      ),
     );
     if (!code) throw new UserError(t('Unknown error'), 'INTERNAL');
     return { ...code, server: server === undefined ? undefined : url };

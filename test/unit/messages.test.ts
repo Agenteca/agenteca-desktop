@@ -28,6 +28,7 @@ describe('messages of the window', () => {
       { type: 'settings' },
       { type: 'signIn' },
       { type: 'signIn', server: 'agenteca.acme.example' },
+      { type: 'workSignIn' },
       { type: 'cancelSignIn' },
       { type: 'openGitHub' },
       { type: 'readSpaces' },

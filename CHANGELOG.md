@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Sign in with the Google or Microsoft account that your company gives you: choose “Sign in with my work account” under the code, when agenteca.org offers it. The code is then entered on agenteca.org, and “Sign in again” goes back to the same account.
+
 ## [0.12.0] - 2026-12-28
 
 ### Added

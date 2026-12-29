@@ -553,6 +553,8 @@ export function webviewStrings() {
     signInPublic: t('Sign in to agenteca.org'),
     signInAgain: t('Sign in again'),
     signInEnded: t('Your sign-in has ended.'),
+    workAsk: t('Does your company give you a Google or Microsoft account?'),
+    workSignIn: t('Sign in with my work account'),
     company: t('Site of your company'),
     companyText: t(
       'If your company has its own Agenteca site, sign in to it here with your work account. Only enter an address that your company gave you.',

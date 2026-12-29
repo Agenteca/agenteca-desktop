@@ -533,7 +533,7 @@ describe('controller of the window', () => {
     expect(service.beginLogin).not.toHaveBeenCalled();
     const signing = controller.receive({ type: 'signIn', server: site });
     await vi.waitFor(() => expect(last('panel')!.account?.code?.place).toBe('agenteca.acme.example'));
-    expect(service.beginLogin).toHaveBeenCalledWith(site);
+    expect(service.beginLogin).toHaveBeenCalledWith(site, false);
     await controller.receive({ type: 'openGitHub' });
     expect(ui.openExternal).toHaveBeenCalledWith(`${site}/activate`);
     agreed.done({});
@@ -547,6 +547,36 @@ describe('controller of the window', () => {
     expect(last('panel')!.pkg).toMatchObject({ name: 'invoices' });
     await controller.receive({ type: 'settings' });
     expect(last('panel')!.account).not.toHaveProperty('server');
+  });
+
+  it('changes the code for the one of a work account, and still shows what was asked for', async () => {
+    const agreed = later<unknown>();
+    const signals: AbortSignal[] = [];
+    const work = { ...siteCode, server: undefined };
+    let known = false;
+    const { controller, last, service } = await setup({
+      info: vi.fn(async () =>
+        known ? { ...info, name: 'invoices' } : Promise.reject(new UserError('sign in', 'AUTH_REQUIRED')),
+      ),
+      spaces: vi.fn(async () => ({ accounts: [], spaces: [], unread: [] })),
+      beginLogin: vi.fn(async (_server?: string, w?: boolean) => (w ? work : { ...code, workToo: true })),
+      finishLogin: vi.fn((s: AbortSignal) => (signals.push(s), agreed.promise)),
+    });
+    await controller.openLinked({ packages: ['invoices@acme-1a2b3c4d'] });
+    const github = controller.receive({ type: 'signIn' });
+    await vi.waitFor(() => expect(last('panel')!.account?.code).toMatchObject({ workToo: true }));
+    const signing = controller.receive({ type: 'workSignIn' });
+    await vi.waitFor(() => expect(last('panel')!.account?.code?.text).toBe('BCDF-GHJK'));
+    expect(last('panel')!.account!.code).not.toHaveProperty('workToo');
+    expect(service.beginLogin).toHaveBeenLastCalledWith(undefined, true);
+    expect(signals.map((s) => s.aborted)).toEqual([true, false]);
+    known = true;
+    agreed.done({});
+    await Promise.all([github, signing]);
+    expect(last('panel')!.pkg).toMatchObject({ name: 'invoices' });
+    // Nothing is waited for any more: there is no code to change.
+    await controller.receive({ type: 'workSignIn' });
+    expect(service.beginLogin).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the address typed when there is no site there', async () => {
@@ -573,7 +603,7 @@ describe('controller of the window', () => {
     await controller.openLinked({ packages: ['invoices@acme-1a2b3c4d'] });
     expect(last('panel')).toMatchObject({ signIn: true });
     await controller.receive({ type: 'signIn' });
-    expect(service.beginLogin).toHaveBeenCalledWith(site);
+    expect(service.beginLogin).toHaveBeenCalledWith(site, false);
   });
 
   it('says when the sign-in is refused, signs out, and looks for new spaces only when asked', async () => {
