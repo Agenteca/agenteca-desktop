@@ -221,9 +221,9 @@ test('the key is needed, and only goes to Microsoft or to this computer', async 
   expect(other.code).toBe(1);
 });
 
-test('the notes of the next version are ready for the Store', () => {
+test('the notes for the Store are those of this version, in the five languages of its page', () => {
   const { version, notes } = JSON.parse(readFileSync('store/whats-new.json', 'utf8'));
-  expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(version).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version);
   expect(Object.keys(notes).sort()).toEqual(['en-us', 'es-es', 'fr-fr', 'hi-in', 'zh-cn']);
   for (const text of Object.values<string>(notes)) expect(text.length).toBeLessThanOrEqual(1500);
 });
