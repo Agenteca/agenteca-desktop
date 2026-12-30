@@ -36,6 +36,8 @@ const LINK_PACK = 'agenteca://open?package=drawio@agenteca&package=trello@agente
 /** Two extensions of a family, each with a skill `cold-start-interview`. */
 const LINK_NAMES =
   'agenteca://open?package=commercial-legal@agenteca&package=privacy-legal@agenteca&pack=legal';
+/** Its automations are never installed, and its workflows only are for Claude Code. */
+const LINK_PARTS = 'agenteca://open?package=claude-security@agenteca';
 const SAME_NAME = ['cold-start-interview', 'privacy-legal-cold-start-interview'];
 const CARD = 'Check client identity';
 const NAME = 'finance-operations@agenteca';
@@ -483,6 +485,27 @@ async function everything() {
   step(`two extensions with a skill of the same name installed together: ${there().join(', ')}`);
   for (const title of ['Review vendor contracts', 'Handle personal data']) await remove(title);
   if (there().length > 0) throw new Error(`still on the disk: ${there().join(', ')}`);
+  step('and removed by clicks');
+
+  openLink(LINK_PARTS);
+  await until('the extension with automations', `/security holes/i.test(${detail})`);
+  await click('#detail button', '^Install$');
+  await until('the plan, or its question', `!!document.querySelector('#detail .plan')`);
+  if (/Install for which tools/i.test(await js(detail))) {
+    await click('#detail .plan label', '^Claude Code$');
+    await click('#detail button', '^Continue$');
+  }
+  await until('what will not be installed', `/its automations [^]* are not installed for/.test(${detail})`);
+  await shot('3h-parts-plan');
+  await click('#detail button', '^Install now$');
+  await until('the end of the installation', `!!document.querySelector('.notice.ok')`, 180_000);
+  const workflows = path.join(homedir(), '.claude', 'workflows');
+  const chained = existsSync(workflows) ? readdirSync(workflows) : [];
+  if (chained.length === 0) throw new Error('the workflows of the extension are not on the disk');
+  await shot('3i-parts-installed');
+  step(`the plan says that automations are not installed; the workflows are: ${chained.join(', ')}`);
+  await remove('security holes');
+  if (existsSync(workflows)) throw new Error('the workflows are still on the disk');
   step('and removed by clicks');
 
   await click('.tabs button, [role=tab], button', '^Explore$');

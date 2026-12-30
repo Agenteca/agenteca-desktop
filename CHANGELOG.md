@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- The window that asks before an installation says what will not be installed: the automations that start a program of the extension by themselves, and the workflows, for the tools other than Claude Code.
+
 ## [0.14.1] - 2026-12-30
 
 ### Fixed

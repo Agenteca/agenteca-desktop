@@ -128,6 +128,27 @@ describe('service (vraie CLI ahub)', () => {
     expect(await answer({})).toEqual([expect.stringContaining('no longer valid')]);
   });
 
+  it('says in the plan what will not be installed', async () => {
+    const { cwd } = await project();
+    const fake = path.join(cwd, 'ahub.cjs');
+    const envelope = {
+      ...{ schemaVersion: '1.12', command: 'add', ok: true, data: { packages: [] }, error: null },
+      warnings: [
+        { code: 'HOOK_SCRIPT_BUNDLE_UNSUPPORTED', message: 'for the author' },
+        { code: 'PARTS_NOT_INSTALLED_NOTICE', message: 'not its automations' },
+      ],
+    };
+    await writeFile(fake, `console.log(${JSON.stringify(JSON.stringify(envelope))})`);
+    const service = new AhubService(() => ({
+      ahubPath: process.execPath,
+      binArgs: [fake],
+      tools: [],
+      scope: 'project' as const,
+      cwd,
+    }));
+    expect((await service.plan('add', ['x@y'])).notes).toEqual(['not its automations']);
+  });
+
   it('says in the plan which names change, and not afterwards', async () => {
     const { cwd, service } = await project();
     const twin = path.join(cwd, 'twin/skills/hello');

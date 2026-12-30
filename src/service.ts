@@ -58,6 +58,7 @@ const NOTES = new Set([
   'SKILL_PATH_UNSUPPORTED',
   'SKILL_ALREADY_THERE_NOTICE',
   'RENAMED_NOTICE',
+  'PARTS_NOT_INSTALLED_NOTICE',
   'MCP_ADDRESS_MISSING',
   // Held by a private space of the user: not updated, or not for one more tool.
   'UPDATE_NOT_ACCEPTED',
