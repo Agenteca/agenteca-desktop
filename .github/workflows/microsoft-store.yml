@@ -1,0 +1,54 @@
+# Sends a released version to the Microsoft Store, with scripts/store-submit.mjs. By hand only
+# (Actions > Microsoft Store > Run workflow), after the release: the package is the one that the run of
+# the tag has built, never one built here. Without “send”, it only checks that everything is ready.
+#
+# The key of the Store is in the environment “microsoft-store” of the repository, which only accepts the
+# branch main. Nothing is installed in this job, so that no other code can read the key. See store/README.md.
+name: Microsoft Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to send, such as 0.14.0
+        required: true
+      send:
+        description: Submit it (otherwise, only check)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency: microsoft-store
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    environment: microsoft-store
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Package of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Not a version: $VERSION"; exit 1; fi
+          run=$(gh run list --workflow release.yml --branch "v$VERSION" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$run" ]; then echo "No finished release run for v$VERSION."; exit 1; fi
+          gh run download "$run" --name store-Windows --dir package
+          sha256sum package/Agenteca-Store.appx
+      - name: Submission
+        env:
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+          SEND: ${{ inputs.send && '--send' || '' }}
+        run: node scripts/store-submit.mjs package/Agenteca-Store.appx $SEND

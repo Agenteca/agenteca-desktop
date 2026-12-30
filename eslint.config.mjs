@@ -22,7 +22,14 @@ export default tseslint.config(
   {
     files: ['scripts/*.mjs'],
     languageOptions: {
-      globals: { setTimeout: false, fetch: false, WebSocket: false, Buffer: false, URL: false },
+      globals: {
+        setTimeout: false,
+        fetch: false,
+        WebSocket: false,
+        Buffer: false,
+        URL: false,
+        URLSearchParams: false,
+      },
     },
   },
 );
