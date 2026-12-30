@@ -32,7 +32,7 @@ The app needs no account (you can sign in, only for the private space of your co
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org), for the Windows installer: see the [code signing policy](CODE_SIGNING_POLICY.md).
+The Windows installer is **not signed yet**: Windows SmartScreen warns before the first launch. Each release comes with its SHA-256 checksums, and the version of the [Microsoft Store](https://apps.microsoft.com/detail/9N9VZLNL2TT5) is signed by Microsoft. What is built, from where, and who approves it: [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## Install
 
