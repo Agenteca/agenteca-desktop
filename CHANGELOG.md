@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A click is no longer lost when the window gets news and draws itself again at that very moment, such as just after an installation.
+
 ## [0.14.0] - 2026-12-29
 
 ### Changed

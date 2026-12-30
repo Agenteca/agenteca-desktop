@@ -1332,31 +1332,60 @@ function followTheme(): void {
 
 let panelOpen: string | undefined;
 
+function draw(m: ToWebview): void {
+  if (m.type === 'context') {
+    renderTop(m.state);
+    if (!panelOpen) renderWelcome();
+    if (sidebar) renderSidebar(sidebar);
+  } else if (m.type === 'sidebar') renderSidebar(m.state);
+  else if (m.state === null) {
+    panelOpen = undefined;
+    renderWelcome();
+  } else {
+    // Another extension: back to its overview, at the top.
+    if (panelOpen !== m.state.title) {
+      panelTab = 'overview';
+      selectedFile = undefined;
+      planFilesOpen = false;
+      detailEl.scrollTop = 0;
+    }
+    panelOpen = m.state.title;
+    renderPanel(m.state);
+  }
+}
+
+// A button redrawn between the press and the release of the mouse never gets its click: the window waits
+// for the release, a second at most, then draws all that came in the meantime.
+let pressed: number | undefined;
+let later: ToWebview[] = [];
+const released = (): void => {
+  window.clearTimeout(pressed);
+  pressed = undefined;
+  const messages = later;
+  later = [];
+  for (const m of messages) draw(m);
+};
+window.addEventListener('pointerdown', (event) => {
+  if (!(event.target instanceof Element) || !event.target.closest('button, a, label, .item')) return;
+  window.clearTimeout(pressed);
+  pressed = window.setTimeout(released, 1000);
+});
+for (const end of ['pointerup', 'pointercancel'])
+  window.addEventListener(end, () => {
+    if (pressed === undefined) return;
+    window.clearTimeout(pressed);
+    // After the click, which comes just behind.
+    pressed = window.setTimeout(released, 0);
+  });
+
 async function start(): Promise<void> {
   const boot = await bridge.boot();
   s = boot.strings as ReturnType<typeof webviewStrings>;
   document.documentElement.lang = boot.lang;
   followTheme();
   bridge.onMessage((m) => {
-    if (m.type === 'context') {
-      renderTop(m.state);
-      if (!panelOpen) renderWelcome();
-      if (sidebar) renderSidebar(sidebar);
-    } else if (m.type === 'sidebar') renderSidebar(m.state);
-    else if (m.state === null) {
-      panelOpen = undefined;
-      renderWelcome();
-    } else {
-      // Another extension: back to its overview, at the top.
-      if (panelOpen !== m.state.title) {
-        panelTab = 'overview';
-        selectedFile = undefined;
-        planFilesOpen = false;
-        detailEl.scrollTop = 0;
-      }
-      panelOpen = m.state.title;
-      renderPanel(m.state);
-    }
+    if (pressed === undefined) draw(m);
+    else later.push(m);
   });
   fill(listEl, h('p', { class: 'muted pad' }, s.loading));
   vscode.postMessage({ type: 'ready' });

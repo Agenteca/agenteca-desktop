@@ -101,6 +101,24 @@ const click = async (selector, text) => {
     await send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
   await sleep(400);
 };
+/** A click by a slower hand: the window gets news, and draws itself again, between the press and the release. */
+const heldClick = async (selector, text, effect) => {
+  const find = `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) =>
+    new RegExp(${JSON.stringify(text)}, 'i').test(e.innerText.trim()) && !e.disabled && e.getClientRects().length > 0)`;
+  await until(`“${text}” to hold`, `!!${find}`);
+  const at = await js(`(() => { const e = ${find}; e.scrollIntoView({ block: 'center' });
+    if (window.news === undefined) window.agenteca.onMessage(() => window.news++);
+    window.news = 0; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const mouse = (type) =>
+    send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+  await mouse('mousePressed');
+  await js(`window.agenteca.post({ type: 'ready' })`);
+  await sleep(400);
+  const news = await js('window.news');
+  await mouse('mouseReleased');
+  if (news === 0) throw new Error(`nothing came while “${text}” was held`);
+  await until(`what the click on “${text}” does`, effect, 5000);
+};
 const step = (text) => console.log(`✓ ${text}`);
 const skillFolders = (names = SKILLS) =>
   ['.claude', '.agents', '.codex', '.cursor']
@@ -388,6 +406,12 @@ async function everything() {
   await until('the page of the link that opened the app', `/${CARD}/.test(${detail})`);
   await shot('1-link-cold');
   step(`the app opened by a link shows its extension (${LINK_COLD})`);
+
+  const chosenTab = (name) =>
+    `[...document.querySelectorAll('[role=tab][aria-selected=true]')].some((e) => e.innerText.trim().startsWith('${name}'))`;
+  for (const name of ['Technical information', 'Overview', 'My extensions', 'Explore'])
+    await heldClick('[role=tab]', `^${name}`, chosenTab(name));
+  step('a click holds when the window is drawn again under it');
 
   openLink(LINK_WARM);
   await until(
