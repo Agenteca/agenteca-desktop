@@ -28,7 +28,7 @@ Installing, updating or removing first shows the **plan**: every file written, c
 
 ## Privacy
 
-The app needs no account (you can sign in, only for the private space of your company) and has no telemetry. It sends your searches to the catalogs, downloads extensions from their repositories, and, for the extensions of the Agenteca catalog, anonymous counts of what is installed, removed or fails to install, that you can turn off. At start, it asks GitHub whether a newer version of the app exists. Details: [PRIVACY.md](PRIVACY.md).
+The app needs no account (you can sign in, only for the private space of your company). It sends your searches to the catalogs, downloads extensions from their repositories, and, for the extensions of the Agenteca catalog, anonymous counts of what is installed, removed or fails to install, that you can turn off. At start, it asks GitHub whether a newer version of the app exists. Details: [PRIVACY.md](PRIVACY.md).
 
 ## Code signing policy
 

@@ -6,7 +6,7 @@ This policy covers the Agenteca desktop app for Windows and Linux (this reposito
 
 ## In short
 
-The app needs no account, has no telemetry, and sends no crash reports. You can sign in, only to use the private space of your company. At start, it asks GitHub whether a newer version exists. To show the catalog, it asks the catalogs for packages. When you install or update a package listed in an Agenteca catalog, `ahub` tells that catalog the package name, its version and the target tool, so that installs can be counted. If the installation fails, it also tells the reason, taken from a short list, and when you remove a package, it tells that catalog the package name and the target tool. These numbers are used to show the number of installs and to repair what does not work: no identifier, no IP address kept, no error message, nothing about your project. You can turn this off.
+The app needs no account and sends no crash reports. You can sign in, only to use the private space of your company. At start, it asks GitHub whether a newer version exists. To show the catalog, it asks the catalogs for packages. When you install or update a package listed in an Agenteca catalog, `ahub` tells that catalog the package name, its version and the target tool, so that installs can be counted. If the installation fails, it also tells the reason, taken from a short list, and when you remove a package, it tells that catalog the package name and the target tool. These numbers are used to show the number of installs and to repair what does not work: no identifier, no IP address kept, no error message, nothing about your project. You can turn this off.
 
 ## What stays on your computer
 
