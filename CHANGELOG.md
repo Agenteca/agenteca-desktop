@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- In the folder of a project, GitHub Copilot sees the MCP servers installed for it next to Claude Code (`ahub` 0.16.1). Nothing changes for what is installed for the whole computer.
+
 ## [0.15.1] - 2026-12-31
 
 ### Security
