@@ -276,6 +276,10 @@ export function checkView(
   };
 }
 
+/** What to say of a check that nobody asked for: only a danger. */
+export const alertOf = (check: CheckView): string | undefined =>
+  check.summary.find((l) => l.tone === 'danger')?.text;
+
 /** The packs of the catalogs, as lines of the list. */
 export function packCards(packs: PackData[]): PackCard[] {
   return packs.map((p) => ({

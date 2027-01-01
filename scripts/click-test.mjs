@@ -275,7 +275,15 @@ async function checkInstalled() {
       180_000,
     );
 
-  await check('2 extensions have a serious problem');
+  const alert = `document.querySelector('.notice.danger[role=status]')`;
+  await until(
+    'the danger said without being asked',
+    `/2 extensions have a serious/.test(${alert}?.innerText)`,
+  );
+  await shot('v0-alert');
+  step('the danger is said by itself');
+  await click('.notice.danger button', '^Check my extensions$');
+  await until('the answer of the check', `/2 extensions have a serious problem/.test(${detail})`);
   await shot('v1-check');
   console.log((await js(boxes)).join('\n--\n'));
   if (!(await js(`${boxes}.some((text) => /withdrew it/.test(text) && /pdf/i.test(text))`)))
@@ -311,6 +319,7 @@ async function checkInstalled() {
 
   await check('1 extension checked: no known problem');
   await until('nothing more to say', `${boxes}.length === 0`);
+  if (await js(`!!${alert}`)) throw new Error('the danger is still said');
   await shot('v5-sound');
   step('nothing more is said');
 }

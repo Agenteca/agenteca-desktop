@@ -76,6 +76,13 @@ async function setup(overrides: Partial<Record<keyof AhubService, unknown>> = {}
     outdated: vi.fn(async () => []),
     search: vi.fn(async () => ({ results, failures: [] })),
     packs: vi.fn(async () => [PACK]),
+    check: vi.fn(async () => ({
+      scope: 'user',
+      problems: false,
+      filesChecked: 0,
+      packages: [],
+      unread: false,
+    })),
     pack: vi.fn(async () => ({ ...PACK, packages: results })),
     info: vi.fn(async () => info),
     plan: vi.fn(async () => plan),
@@ -602,6 +609,43 @@ describe('controller of the window', () => {
     expect(items[0]!.lines[0]).toMatchObject({ tone: 'danger', text: 'A trap.', detail: 'SKILL.md, line 3' });
     expect(items[1]!.lines.at(-1)!.text).toContain('along with another extension');
     expect(items[2]!.lines[0]!.detail).toBe('a, b, c and 1 more');
+  });
+
+  it('says by itself that something installed is dangerous, and nothing less', async () => {
+    const pdf = { ...FILES, identity: 'github.com/a/pdf', name: 'pdf', commit: 'c1' };
+    const audited = { ...pdf, filesChecked: 1, findings: [], blocked: false, edited: ['a'], missing: ['b'] };
+    const answer = (more: object) => ({ scope: 'user', packages: [{ ...audited, ...more }], unread: true });
+    const installed = vi.fn(async (): Promise<unknown[]> => []);
+    const check = vi.fn(async (): Promise<unknown> => answer({}));
+    const { controller, last } = await setup({ installed, check });
+    const settled = () => new Promise((r) => setTimeout(r, 5));
+    await controller.load();
+    await settled();
+    expect(check).not.toHaveBeenCalled();
+
+    installed.mockResolvedValue([pdf]);
+    await controller.load();
+    await settled();
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(last('sidebar')!.alert).toBeUndefined();
+    // Nothing changed: not looked at again for each word typed in the search.
+    await controller.receive({ type: 'search', query: 'word', tools: [] });
+    await settled();
+    expect(check).toHaveBeenCalledTimes(1);
+
+    check.mockResolvedValue(answer({ withdrawn: { registry: 'agenteca' } }));
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 7 * 60 * 60 * 1000 });
+    await controller.load();
+    vi.useRealTimers();
+    await settled();
+    expect(last('sidebar')!.alert).toBe('1 extension has a serious problem: remove it.');
+    expect(last('panel')).toBeUndefined();
+
+    // Gone as soon as it is removed, here or elsewhere.
+    installed.mockResolvedValue([]);
+    await controller.load();
+    await settled();
+    expect(last('sidebar')!.alert).toBeUndefined();
   });
 
   it('copies skills to another tool, after the plan', async () => {

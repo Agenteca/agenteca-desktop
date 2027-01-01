@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.18.0] - 2027-01-01
+
+### Added
+
+- The window now says by itself when something you installed has a serious problem: a trap that the security rules of today recognise, or an extension withdrawn from the catalog. It looks when it opens, when what is installed changes, and again every six hours of use; nothing runs when it is closed. As with “Check my extensions”, the catalog does not learn what you have.
+
 ## [0.17.0] - 2027-01-01
 
 ### Added

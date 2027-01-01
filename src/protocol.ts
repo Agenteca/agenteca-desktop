@@ -81,6 +81,8 @@ export interface SidebarState {
   warnings: string[];
   /** What the private spaces of the user let them install from the public catalog. */
   limits: string[];
+  /** Something installed is dangerous, or was withdrawn for that: said without being asked. */
+  alert?: string;
 }
 
 /** A plain sentence with its tone, and more detail below when there is some. */

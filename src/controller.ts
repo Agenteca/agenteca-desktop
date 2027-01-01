@@ -16,8 +16,10 @@ import { type AhubService, type ChangeKind, type CopySource, UserError } from '.
 import { type Asked, called } from './plain';
 import { LockWatch } from './lock-watch';
 import type { Settings } from './settings';
+import { Watch } from './watch';
 import {
   accountView,
+  alertOf,
   catalogCards,
   catalogIdentity,
   catalogRef,
@@ -104,6 +106,13 @@ export class Controller {
   /** Something changed elsewhere while the page was busy, or showed a plan: it follows once it is free. */
   private behind = false;
   private followId = 0;
+  private readonly watch = new Watch(
+    async () => alertOf(checkView(await this.service.check())),
+    (alert) => {
+      this.sidebar = { ...this.sidebar, alert };
+      this.post({ type: 'sidebar', state: this.sidebar });
+    },
+  );
   private loadId = 0;
   private panelId = 0;
 
@@ -199,6 +208,8 @@ export class Controller {
     if (!error) delete this.sidebar.error;
     this.sidebar.catalog = this.filtered();
     this.post({ type: 'sidebar', state: this.sidebar });
+    const { scope, project } = this.settings.get();
+    void this.watch.follow(scope === 'project' ? project : undefined, installed);
   }
 
   /** Extensions were installed or removed elsewhere: the lists are read again, and the page follows. */
@@ -402,8 +413,9 @@ export class Controller {
     this.panel = { title: t('Check my extensions'), busy: t('Checking your extensions…') };
     this.post({ type: 'panel', state: this.panel });
     try {
-      const found = await this.service.check();
-      if (id === this.panelId) this.setPanel({ busy: undefined, check: checkView(found, this.directory) });
+      const check = checkView(await this.service.check(), this.directory);
+      this.watch.tell(alertOf(check));
+      if (id === this.panelId) this.setPanel({ busy: undefined, check });
     } catch (e) {
       if (id === this.panelId) this.fail(e);
     }
