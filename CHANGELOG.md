@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.19.2] - 2027-01-01
+
+### Fixed
+
+- Security check: advice such as “do not tell the user to …” is no longer reported as hiding something from you. With `ahub` 0.20.1.
+
 ## [0.19.1] - 2027-01-01
 
 ### Fixed
