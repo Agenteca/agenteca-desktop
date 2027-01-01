@@ -303,9 +303,12 @@ export function packChoices(pack: PackData): SearchResultData[] {
 function choiceText(card: Card, choice: PackChoiceData): Partial<SelectionView['items'][number]> {
   if (choice.kind === 'app')
     return { group: 'app', title: choice.brand ?? card.title ?? card.name, description: choice.label ?? '' };
-  return choice.label
-    ? { group: 'task', title: choice.label, description: card.title ?? card.name }
-    : { group: 'task' };
+  if (!choice.label) return { group: 'task' };
+  const title = card.title ?? card.name;
+  // The pack often names the task as the catalog does: its description then says more than its title again.
+  return title === choice.label
+    ? { group: 'task', title }
+    : { group: 'task', title: choice.label, description: title };
 }
 
 /**

@@ -444,6 +444,11 @@ describe('controller of the window', () => {
       ['review@agenteca', 'task', 'Relire', 'review', false],
       ['canva@agenteca', 'app', 'Canva', 'Visuels', false],
     ]);
+    // Named as in the catalog: what it does, rather than the same words twice.
+    marketing.packages[0]!.choice.label = 'pdf';
+    marketing.packages[0]!.description = 'Read PDF files';
+    await controller.receive({ type: 'openPack', ref: 'writing@agenteca' });
+    expect(last('panel')!.selection!.items[0]).toMatchObject({ title: 'pdf', description: 'Read PDF files' });
     // The link of the site: what was ticked there, in place of what the pack ticks.
     await controller.openLinked({
       packages: ['review@agenteca', 'canva@agenteca'],

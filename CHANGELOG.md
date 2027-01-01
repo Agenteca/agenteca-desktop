@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.19.1] - 2027-01-01
+
+### Fixed
+
+- In a pack, an extension that the pack names as the catalog does now shows what it does. Before, its title was written twice.
+
 ## [0.19.0] - 2027-01-01
 
 ### Added
