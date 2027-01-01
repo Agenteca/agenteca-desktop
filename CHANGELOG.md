@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.18.2] - 2027-01-01
+
+### Fixed
+
+- Security: an extension could name its MCP server so that removing the extension left it in the JSON settings of your assistants. The plan did show that server before the installation, and no extension of the public catalog does it. With `ahub` 0.19.2.
+- An extension made to hold up its reader no longer freezes the window.
+
 ## [0.18.1] - 2027-01-01
 
 ### Added
