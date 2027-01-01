@@ -344,7 +344,8 @@ function renderSidebar(state: SidebarState): void {
     updates: () => state.updates.map(cardItem),
   }[state.tab]();
   // What is installed is read on the computer: only the other lists need the catalog.
-  const offline = state.tab === 'installed' ? undefined : state.unreachable;
+  // While it is read again, “Loading…” shows that the button did something.
+  const offline = state.tab === 'installed' || state.loading ? undefined : state.unreachable;
   const empty = {
     catalog: s.noResult,
     packs: s.noPack,
