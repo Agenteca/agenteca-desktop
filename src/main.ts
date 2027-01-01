@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -146,6 +147,8 @@ async function main(): Promise<void> {
         return result.response;
       },
       hasGit,
+      hasClaude: () => app.getApplicationNameForProtocol('claude://') !== '',
+      openInClaude,
     },
     post,
   );
@@ -259,6 +262,22 @@ function selfUpdater(): SelfUpdater {
       if (now) updater.quitAndInstall(true, true);
     },
   };
+}
+
+/**
+ * The file of a skill, opened by the application that the system gives to `.skill`: Claude. It is kept in
+ * the downloads, where the user finds it, and where Claude can read it whatever the way this app was installed.
+ */
+async function openInClaude(name: string, href: string): Promise<void> {
+  if (!/^[a-z0-9-]{1,64}$/.test(name)) throw new Error('Unexpected name of a skill');
+  const response = await net.fetch(href, { signal: AbortSignal.timeout(15_000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const folder = path.join(app.getPath('downloads'), 'Agenteca');
+  await mkdir(folder, { recursive: true });
+  const file = path.join(folder, `${name}.skill`);
+  await writeFile(file, Buffer.from(await response.arrayBuffer()));
+  const problem = await shell.openPath(file);
+  if (problem) throw new Error(problem);
 }
 
 /** Once, a few seconds after the start: is there a newer version of the app? */

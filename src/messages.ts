@@ -53,6 +53,8 @@ const CHECKS: Record<FromWebview['type'], (m: Fields) => boolean> = {
   copyExample: (m) => Number.isInteger(m.index) && (m.index as number) >= 0,
   copyTools: (m) => TOOLS.has(m.from) && tools(m.to),
   openWeb: (m) => text(m.url, 2000),
+  addToChat: (m) =>
+    (m.app === 'claude-app' || m.app === 'gemini-app') && (m.skill === undefined || text(m.skill, 64)),
   plan: (m) => (ACTIONS.has(m.action) || m.action === 'copy') && (m.tools === undefined || tools(m.tools)),
   apply: (m) => text(m.planHash, 200),
 };

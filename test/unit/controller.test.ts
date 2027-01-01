@@ -111,6 +111,8 @@ async function setup(overrides: Partial<Record<keyof AhubService, unknown>> = {}
     notify: vi.fn(async () => 1),
     hasGit: vi.fn(async () => false),
     copyText: vi.fn(),
+    hasClaude: vi.fn(() => true),
+    openInClaude: vi.fn(async () => undefined),
   };
   const settings = new Settings(path.join(dir, 'settings.json'));
   const sent: ToWebview[] = [];
@@ -663,6 +665,70 @@ describe('controller of the window', () => {
     await controller.receive({ type: 'copyTools', from: 'claude', to: [] });
     await controller.receive({ type: 'plan', action: 'copy' });
     expect(service.planCopy).toHaveBeenCalledTimes(1);
+  });
+
+  describe('an extension for the Claude app', () => {
+    const page = 'https://agenteca.org/packages/pdf';
+    const skill = (name: string) => ({ name, href: `https://agenteca.org/${name}.skill` });
+    const served = (...names: string[]) => ({
+      info: vi.fn(async () => ({
+        ...info,
+        webUrl: page,
+        chatApps: [
+          { app: 'claude-app', skills: names.map(skill) },
+          { app: 'gemini-app', skills: names.map(skill) },
+        ],
+      })),
+    });
+    const chat = (app: 'claude-app' | 'gemini-app', name?: string) =>
+      ({ type: 'addToChat', app, ...(name ? { skill: name } : {}) }) as const;
+
+    it('opens its file with Claude, which asks before it adds it', async () => {
+      const { controller, ui, service, last } = await setup(served('pdf'));
+      await controller.openPackage('pdf@agenteca');
+      expect(last('panel')!.pkg!.chatApps).toEqual(['claude-app', 'gemini-app']);
+      await controller.receive(chat('claude-app'));
+      expect(ui.openInClaude).toHaveBeenCalledWith('pdf', 'https://agenteca.org/pdf.skill');
+      expect(last('panel')!.done).toContain('Claude opens with “pdf”');
+      expect(last('panel')!.busy).toBeUndefined();
+      // Nothing is written for the assistants of the computer.
+      expect(service.plan).not.toHaveBeenCalled();
+    });
+
+    it('goes to the page of the site for Gemini, and without Claude on the computer', async () => {
+      const { controller, ui } = await setup(served('pdf'));
+      await controller.openPackage('pdf@agenteca');
+      await controller.receive(chat('gemini-app'));
+      expect(ui.openExternal).toHaveBeenLastCalledWith(`${page}#install-gemini-app`);
+      vi.mocked(ui.hasClaude).mockReturnValue(false);
+      await controller.receive(chat('claude-app'));
+      expect(ui.openExternal).toHaveBeenLastCalledWith(`${page}#install-claude-app`);
+      expect(ui.openInClaude).not.toHaveBeenCalled();
+    });
+
+    it('gives several skills one by one, and only those of the extension', async () => {
+      const { controller, ui, last } = await setup(served('one', 'two'));
+      await controller.openPackage('pdf@agenteca');
+      await controller.receive(chat('claude-app'));
+      expect(ui.openInClaude).not.toHaveBeenCalled();
+      await controller.receive(chat('claude-app', 'other'));
+      expect(ui.openInClaude).not.toHaveBeenCalled();
+      await controller.receive(chat('claude-app', 'two'));
+      expect(ui.openInClaude).toHaveBeenCalledTimes(1);
+      expect(last('panel')!.chat).toEqual([
+        { name: 'one', opened: false },
+        { name: 'two', opened: true },
+      ]);
+    });
+
+    it('says when Claude did not open', async () => {
+      const { controller, ui, last } = await setup(served('pdf'));
+      vi.mocked(ui.openInClaude).mockRejectedValue(new Error('HTTP 500'));
+      await controller.openPackage('pdf@agenteca');
+      await controller.receive(chat('claude-app'));
+      expect(last('panel')!.error).toContain('could not be opened with Claude');
+      expect(last('panel')!.done).toBeUndefined();
+    });
   });
 
   it('opens only https links', async () => {

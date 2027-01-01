@@ -1,6 +1,11 @@
 # Changelog
 
-## [Unreleased]
+## [0.19.0] - 2027-01-01
+
+### Added
+
+- “Add to Claude”, for the extensions that the Claude app can take: the app downloads the file of the skill and opens it with Claude, which shows it and asks before it adds it. Without Claude on the computer, the page of the site has the file and says where to click. With `ahub` 0.20.0.
+- “Add to Gemini”: the same page, for Gemini, where only you can add a file.
 
 ## [0.18.4] - 2027-01-01
 

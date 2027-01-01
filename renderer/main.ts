@@ -1155,6 +1155,29 @@ function technical(pkg: PackageView, redraw: () => void): HTMLElement {
   );
 }
 
+/** Several skills for the Claude app: a button for each, ticked once Claude was given it. */
+function chatBlock(skills: NonNullable<PanelState['chat']>): HTMLElement {
+  return h(
+    'div',
+    { class: 'notice' },
+    h('p', {}, s.addOneByOne),
+    h(
+      'div',
+      { class: 'actions' },
+      ...skills.map(({ name, opened }) =>
+        h(
+          'button',
+          {
+            class: 'btn',
+            onclick: () => vscode.postMessage({ type: 'addToChat', app: 'claude-app', skill: name }),
+          },
+          opened ? `${name} ✓` : name,
+        ),
+      ),
+    ),
+  );
+}
+
 function renderPanel(state: PanelState): void {
   const pkg = state.pkg;
   const act = (action: 'install' | 'update' | 'remove') => () => {
@@ -1192,6 +1215,13 @@ function renderPanel(state: PanelState): void {
               pkg.installed &&
                 !pkg.refused &&
                 h('button', { class: 'btn', onclick: act('update') }, s.update),
+              ...pkg.chatApps.map((app) =>
+                h(
+                  'button',
+                  { class: 'btn', onclick: () => vscode.postMessage({ type: 'addToChat', app }) },
+                  app === 'claude-app' ? s.addToClaude : `${s.addToGemini} ↗`,
+                ),
+              ),
               pkg.webUrl &&
                 h(
                   'button',
@@ -1293,6 +1323,7 @@ function renderPanel(state: PanelState): void {
         : null,
       pkg?.refused && !state.plan ? h('p', { class: 'notice warning' }, pkg.refused) : null,
       state.done ? h('p', { class: 'notice ok', role: 'status' }, state.done) : null,
+      state.chat && !state.plan ? chatBlock(state.chat) : null,
       state.chooseTools ? chooseToolsBlock() : null,
       state.plan ? planBlock(state.plan, redraw) : null,
       !state.plan && !state.chooseTools && tabs,

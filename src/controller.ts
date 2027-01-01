@@ -1,8 +1,15 @@
 import path from 'node:path';
-import type { InstalledPackageData, PackData, SearchResultData, SkillsData } from '@agenteca/cli/client';
+import type {
+  InfoData,
+  InstalledPackageData,
+  PackData,
+  SearchResultData,
+  SkillsData,
+} from '@agenteca/cli/client';
 import { plural, t } from './l10n';
 import type { Link } from './deeplink';
 import type {
+  ChatApp,
   AccountView,
   ContextState,
   FromWebview,
@@ -53,6 +60,10 @@ export interface DesktopUi {
   notify(message: string, buttons: string[]): Promise<number>;
   /** Whether the `git` command can be run. */
   hasGit(): Promise<boolean>;
+  /** Whether the Claude app is on this computer. */
+  hasClaude(): boolean;
+  /** Downloads the file of a skill and opens it with the Claude app, which asks before it adds it. */
+  openInClaude(name: string, href: string): Promise<void>;
 }
 
 const ALL = '*';
@@ -81,7 +92,8 @@ export class Controller {
   };
   private panel: PanelState | null = null;
   /** The page that is open; `identity` is what the project calls the extension, whatever its catalog calls it. */
-  private open: { ref: string; webUrl?: string; identity?: string } | undefined;
+  private open:
+    { ref: string; webUrl?: string; identity?: string; chatApps?: InfoData['chatApps'] } | undefined;
   private kind: ChangeKind | 'copy' = 'add';
   /** The extensions of a link, or the installed ones to share; `ticks` are the user's choices. */
   private selection:
@@ -300,6 +312,7 @@ export class Controller {
       if (id !== this.panelId) return;
       const there = installedAs(installed, info.identity, ref);
       this.open.identity = there?.identity ?? info.identity;
+      this.open.chatApps = info.chatApps;
       this.setPanel({
         pkg: packageView(info, ref, there !== undefined, this.open.webUrl),
         busy: undefined,
@@ -312,6 +325,47 @@ export class Controller {
       if (e instanceof UserError && e.code === 'AUTH_REQUIRED') return;
     }
     if (action) await this.start(action);
+  }
+
+  /**
+   * To an application that keeps its skills itself. Claude on this computer opens the file and asks
+   * before it adds it. Otherwise, the page of the site has the file and says where to click.
+   */
+  private async addToChat(app: ChatApp, skill?: string): Promise<void> {
+    const pkg = this.panel?.pkg;
+    const files = this.open?.chatApps?.find((c) => c.app === app)?.skills;
+    if (!pkg || !files?.length || this.panel?.busy) return;
+    if (app !== 'claude-app' || !this.ui.hasClaude()) {
+      if (pkg.webUrl) this.ui.openExternal(`${pkg.webUrl}#install-${app}`);
+      return;
+    }
+    const before = this.panel?.chat ?? files.map(({ name }) => ({ name, opened: false }));
+    const file = files.length === 1 ? files[0] : files.find((f) => f.name === skill);
+    if (!file) {
+      this.setPanel({ chat: before, done: undefined, error: undefined });
+      return;
+    }
+    const id = this.panelId;
+    this.setPanel({ busy: t('Preparing the file for Claude…'), done: undefined, error: undefined });
+    try {
+      await this.ui.openInClaude(file.name, file.href);
+      if (id !== this.panelId) return;
+      this.setPanel({
+        busy: undefined,
+        done: t('Claude opens with “{0}”. Look at what it shows, then add it there.', [file.name]),
+        ...(files.length > 1
+          ? { chat: before.map((s) => (s.name === file.name ? { ...s, opened: true } : s)) }
+          : {}),
+      });
+    } catch {
+      if (id !== this.panelId) return;
+      this.setPanel({
+        busy: undefined,
+        error: t(
+          'The file could not be opened with Claude. The page of the extension says how to add it yourself.',
+        ),
+      });
+    }
   }
 
   async updateAll(): Promise<void> {
@@ -805,6 +859,9 @@ export class Controller {
         this.setPanel({ done: t('Link copied. Whoever opens it can read the list and install it.') });
         return;
       }
+      case 'addToChat':
+        await this.addToChat(m.app, m.skill);
+        return;
       case 'copyExample': {
         const example = this.panel?.pkg?.examples[m.index];
         if (example) this.ui.copyText(example);

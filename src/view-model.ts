@@ -539,6 +539,7 @@ export function packageView(info: InfoData, ref: string, installed: boolean, web
     ...(info.refused ? { refused: refusedText(info.refused) } : {}),
     installed,
     examples: info.examples ?? [],
+    chatApps: (info.chatApps ?? []).map((c) => c.app),
     adds: whatItAdds(content),
     safety: safetyLines(content, info.scan),
     runs: [
@@ -734,6 +735,9 @@ export function webviewStrings() {
     nothingInstalled: t('Nothing installed in this project yet.'),
     upToDate: t('Everything is up to date.'),
     seeOnAgenteca: t('See on Agenteca'),
+    addToClaude: t('Add to Claude'),
+    addToGemini: t('Add to Gemini'),
+    addOneByOne: t('This extension has several skills. Claude takes them one by one:'),
     rated: t('Rated {0} out of 5 ({1})'),
     ghStars: t('{0} stars on GitHub'),
     installCount: t('{0} installs'),

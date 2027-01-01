@@ -28,6 +28,8 @@
 //   the app was opened by its link, and git is told to read another repository in its place
 // AGENTECA_CHECK=1 tries the check of what is installed: `docx` with a trap written in it since, `xlsx` that lost
 // its licence, and `pdf` withdrawn by the catalog made for the test
+// AGENTECA_CHAT=<file> tries the Claude app: the system opens `.skill` files and links with a program that writes
+// what it is given in that file
 // AGENTECA_OTHER=1 tries an assistant that has no name here, on a computer where none is recognized
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -181,6 +183,57 @@ const installNow = async () => {
 };
 const buttons = () =>
   js(`[...document.querySelectorAll('#detail button')].map((e) => e.innerText.trim()).join('|')`);
+
+/**
+ * The Claude app: a program that stands in for it writes what it is given in AGENTECA_CHAT. The app was
+ * opened by the link of an extension with five skills; the second has one, and is for Gemini too.
+ */
+async function chatApps(log) {
+  const given = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []);
+  const received = async (what, count) => {
+    for (const end = Date.now() + 30_000; Date.now() < end; await sleep(250))
+      if (given().length >= count) return given()[count - 1];
+    await shot('failure');
+    throw new Error(`${what}: nothing was opened. The window says: ${(await js(detail)).slice(0, 800)}`);
+  };
+  const isSkill = (file, name) => {
+    if (path.basename(file) !== `${name}.skill`) throw new Error(`${file} in place of ${name}.skill`);
+    if (!readFileSync(file).subarray(0, 2).equals(Buffer.from('PK')))
+      throw new Error(`${file}: not an archive`);
+  };
+  await click('#detail button', '^Add to Claude$');
+  await until('its five skills', `document.querySelectorAll('#detail .notice .actions button').length === 5`);
+  await shot('claude-several');
+  const names = (
+    await js(
+      `[...document.querySelectorAll('#detail .notice .actions button')].map((e) => e.innerText).join('|')`,
+    )
+  ).split('|');
+  for (const [i, name] of names.slice(0, 2).entries()) {
+    await click('#detail .notice .actions button', `^${name}$`);
+    isSkill(await received(name, i + 1), name);
+    await until(`${name} ticked`, `${detail}.includes('${name} ✓')`);
+  }
+  step(`two skills of five given to Claude, one by one: ${names.slice(0, 2).join(', ')}`);
+  await shot('claude-given');
+  openLink('agenteca://open?package=ai-prompt-engineering-safety-review@agenteca');
+  await until('the second extension', `${detail}.includes('ai-prompt-engineering-safety-review')`);
+  await click('#detail button', '^Add to Claude$');
+  isSkill(await received('the only skill', 3), 'ai-prompt-engineering-safety-review');
+  await until(
+    'what to do in Claude',
+    `/Claude opens with/.test(document.querySelector('.notice.ok')?.innerText ?? '')`,
+  );
+  await shot('claude-one');
+  step('the only skill of another, in one click');
+  await click('#detail button', '^Add to Gemini');
+  const address = await received('the page for Gemini', 4);
+  if (!/^https:\/\/agenteca\.org\/packages\/.*#install-gemini-app$/.test(address)) throw new Error(address);
+  step(`for Gemini, the page of the site: ${address}`);
+  if (skillFolders([...names, 'ai-prompt-engineering-safety-review']).length > 0)
+    throw new Error('something was installed for the assistants');
+  step('nothing was written for the assistants of the computer');
+}
 
 /** Someone of a company: signs in, installs from the private space, and meets what it does not accept. */
 async function privateSpace({ title, skill, agree, login, space, refused }) {
@@ -527,6 +580,7 @@ let code = 0;
 try {
   if (process.env.AGENTECA_CHECK) await checkInstalled();
   else if (process.env.AGENTECA_OTHER) await otherAssistant();
+  else if (process.env.AGENTECA_CHAT) await chatApps(process.env.AGENTECA_CHAT);
   else if (process.env.AGENTECA_TRAP) await trap(JSON.parse(process.env.AGENTECA_TRAP));
   else if (process.env.AGENTECA_COUNTS) await counts(JSON.parse(process.env.AGENTECA_COUNTS));
   else if (process.env.AGENTECA_WORK) await workAccount(JSON.parse(process.env.AGENTECA_WORK));

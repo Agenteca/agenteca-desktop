@@ -108,6 +108,8 @@ export interface Run {
   tools?: string;
 }
 
+export type ChatApp = 'claude-app' | 'gemini-app';
+
 export interface PackageView {
   ref: string;
   name: string;
@@ -126,6 +128,8 @@ export interface PackageView {
   installed: boolean;
   /** Examples of requests it answers, from its catalog. */
   examples: string[];
+  /** Applications that take its skills as files: no assistant on the computer is needed. */
+  chatApps: ChatApp[];
   /** What it brings to the assistant, kind by kind, in everyday words. */
   adds: Array<{ title: string; text: string; names: string[]; runs: boolean }>;
   /** Whether it is safe, in a few plain answers. */
@@ -264,6 +268,8 @@ export interface PanelState {
   plan?: PlanView;
   /** Tools must be chosen: none was detected in the project. */
   chooseTools?: boolean;
+  /** Skills to hand over to the Claude app, one by one. */
+  chat?: Array<{ name: string; opened: boolean }>;
   busy?: string;
   error?: string;
   done?: string;
@@ -302,6 +308,8 @@ export type FromWebview =
   | { type: 'updateAll' }
   | { type: 'refresh' }
   | { type: 'openWeb'; url: string }
+  /** To an application that takes files. `skill`: one of several. */
+  | { type: 'addToChat'; app: ChatApp; skill?: string }
   | { type: 'toggle'; ref: string }
   | { type: 'share' }
   | { type: 'check' }
