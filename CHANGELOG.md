@@ -2,9 +2,17 @@
 
 ## [Unreleased]
 
+## [0.15.2] - 2027-01-01
+
+### Security
+
+- An extension that sends your passwords or access keys to the internet, or that asks the assistant to hide something from you right next to a dangerous order, is now refused (`ahub` 0.17.0). Until now it only gave a warning. None of the 391 extensions of the catalog is concerned.
+
 ### Fixed
 
 - In the folder of a project, GitHub Copilot sees the MCP servers installed for it next to Claude Code (`ahub` 0.16.1). Nothing changes for what is installed for the whole computer.
+- What was said about an extension when it was installed is no longer said again each time another one is: it read as if it were about the new one.
+- The window says first why an extension is refused, before the lesser remarks, and no longer puts “It is only text: it starts nothing on your computer.” with a tick next to the refusal.
 
 ## [0.15.1] - 2026-12-31
 

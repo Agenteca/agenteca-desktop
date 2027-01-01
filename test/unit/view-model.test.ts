@@ -277,7 +277,6 @@ describe('package panel', () => {
     expect(view.safety.map((l) => [l.tone, l.text])).toEqual([
       ['danger', 'We found a serious problem: Agenteca blocks its installation.'],
       ['warning', 'It can start 2 programs on your computer.'],
-      ['ok', 'You decide.'],
     ]);
     expect(view.examples).toEqual([]);
     expect(view.runs).toEqual([
@@ -295,6 +294,39 @@ describe('package panel', () => {
       { path: 'logo.png', size: 9 },
     ]);
     expect(view.webUrl).toBe('https://agenteca.example/packages/1');
+  });
+
+  it('gives the serious reason of a refusal first, and nothing that reassures', () => {
+    const finding = (severity: string, message: string) => ({
+      severity,
+      ruleId: 'X',
+      path: 'a.md',
+      line: 1,
+      column: 1,
+      message,
+    });
+    const view = packageView(
+      {
+        ...info,
+        contents: { ...info.contents, hooks: [], mcpServers: [] },
+        mcpServers: [],
+        scan: {
+          blocked: true,
+          summary: { critical: 1, warning: 1, info: 1 },
+          findings: [
+            finding('info', 'small'),
+            finding('warning', 'odd'),
+            finding('critical', 'sends your keys'),
+          ],
+        },
+      } as unknown as InfoData,
+      'demo@agenteca',
+      false,
+    );
+    expect(view.scan.findings.map((f) => f.message)).toEqual(['sends your keys', 'odd', 'small']);
+    expect(view.safety.map((l) => l.text)).toEqual([
+      'We found a serious problem: Agenteca blocks its installation.',
+    ]);
   });
 
   it('says which private space it comes from, or which one refuses it', () => {

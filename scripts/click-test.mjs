@@ -23,6 +23,9 @@
 //   link, title, skill   an extension that installs, and what it shows
 //   the app was opened by the link of `drawio`, whose repository does not answer
 //   close     command that answers “OK” to the message of the system, which this script cannot reach
+// AGENTECA_TRAP='<JSON>' tries an extension whose repository became hostile after the catalog read it:
+//   title, skill   its title in the window, and the folder that must never be written
+//   the app was opened by its link, and git is told to read another repository in its place
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -216,6 +219,36 @@ async function privateSpace({ title, skill, agree, login, space, refused }) {
 }
 
 /** Fails, is told what ahub counts, then installs, removes and fails again without a word. */
+async function trap({ title, skill }) {
+  const folder = path.join(homedir(), '.claude', 'skills', skill);
+  await until('the page of the extension', `/${title}/i.test(${detail})`);
+  await shot('t1-page');
+  await click('#detail button', '^Install$');
+  await until('the plan, or its question', `!!document.querySelector('#detail .plan')`);
+  if (/Install for which tools/i.test(await js(detail))) {
+    await click('#detail .plan label', '^Claude Code$');
+    await click('#detail button', '^Continue$');
+  }
+  await until(
+    'the refusal',
+    `/serious problem/i.test(document.querySelector('#detail .plan')?.innerText ?? '')`,
+  );
+  await shot('t2-refused');
+  const button = `[...document.querySelectorAll('#detail button')].find((e) => /^Install now$/.test(e.innerText.trim()))`;
+  if ((await js(`${button}?.disabled`)) !== true) throw new Error('the button to install can be clicked');
+  // Clicks all the same, where the button is.
+  const at = await js(
+    `(() => { const r = ${button}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+  );
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+  await sleep(3000);
+  if (existsSync(folder)) throw new Error(`on the disk: ${folder}`);
+  console.log(await js(`document.querySelector('#detail .plan').innerText`));
+  await click('#detail button', '^Cancel$');
+  step('an extension that became hostile is refused: its button does nothing, and nothing is written');
+}
+
 async function counts({ link, title, skill, close }) {
   const file = path.join(homedir(), '.claude', 'skills', skill, 'SKILL.md');
   const failed = `!!document.querySelector('#detail .notice.danger, #detail .error, [role=alert]')`;
@@ -370,7 +403,8 @@ async function companySite({ server, title, skill, agree, expire, login, space }
 
 let code = 0;
 try {
-  if (process.env.AGENTECA_COUNTS) await counts(JSON.parse(process.env.AGENTECA_COUNTS));
+  if (process.env.AGENTECA_TRAP) await trap(JSON.parse(process.env.AGENTECA_TRAP));
+  else if (process.env.AGENTECA_COUNTS) await counts(JSON.parse(process.env.AGENTECA_COUNTS));
   else if (process.env.AGENTECA_WORK) await workAccount(JSON.parse(process.env.AGENTECA_WORK));
   else if (process.env.AGENTECA_COMPANY) await companySite(JSON.parse(process.env.AGENTECA_COMPANY));
   else if (process.env.AGENTECA_SPACE) await privateSpace(JSON.parse(process.env.AGENTECA_SPACE));

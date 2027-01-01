@@ -161,8 +161,11 @@ function runLines(c: { programs: number; services: number; scripts: number }): L
   return lines;
 }
 
+/** What is refused is not said to be harmless: a text that starts nothing can still give away your keys. */
+const notReassuring = (lines: Line[]): Line[] => lines.filter((l) => l.tone !== 'ok');
+
 export function safetyLines(c: Content, scan: InfoData['scan']): Line[] {
-  return [
+  const lines: Line[] = [
     scanLine(scan),
     ...runLines({ ...c, scripts: c.scripts.length }),
     {
@@ -171,6 +174,7 @@ export function safetyLines(c: Content, scan: InfoData['scan']): Line[] {
       detail: t('Nothing is installed without your agreement, and you can remove it whenever you like.'),
     },
   ];
+  return scan.blocked ? notReassuring(lines) : lines;
 }
 
 const written = (plan: ChangeData): number =>
@@ -246,7 +250,7 @@ export function planSummary(
   }
   for (const note of plan.notes ?? []) lines.push({ tone: 'info', text: note });
   if (kind !== 'remove') lines.push(scanLine(plan.scan));
-  return lines;
+  return plan.scan.blocked ? notReassuring(lines) : lines;
 }
 
 /** One sentence for each script, automation or service; one for all that is only read. */
