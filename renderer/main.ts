@@ -285,6 +285,21 @@ function usageChips(state: SidebarState): HTMLElement {
   );
 }
 
+/** No catalog answered: the reason in plain words, a way to try again, the technical reason in small print. */
+const unreachableBlock = (u: NonNullable<SidebarState['unreachable']>): HTMLElement =>
+  h(
+    'div',
+    { class: 'pad', role: 'alert' },
+    h('p', {}, u.text),
+    h('p', { class: 'muted' }, u.note),
+    h(
+      'div',
+      { class: 'actions' },
+      h('button', { class: 'btn accent', onclick: () => vscode.postMessage({ type: 'refresh' }) }, u.again),
+    ),
+    h('p', { class: 'muted small' }, u.detail),
+  );
+
 function renderSidebar(state: SidebarState): void {
   sidebar = state;
   const active = document.activeElement?.id;
@@ -328,6 +343,8 @@ function renderSidebar(state: SidebarState): void {
     installed: () => state.installed.map(cardItem),
     updates: () => state.updates.map(cardItem),
   }[state.tab]();
+  // What is installed is read on the computer: only the other lists need the catalog.
+  const offline = state.tab === 'installed' ? undefined : state.unreachable;
   const empty = {
     catalog: s.noResult,
     packs: s.noPack,
@@ -360,6 +377,7 @@ function renderSidebar(state: SidebarState): void {
           h('button', { class: 'mini', onclick: () => vscode.postMessage({ type: 'check' }) }, s.check),
         )
       : null,
+    offline ? unreachableBlock(offline) : null,
     ...state.warnings.map((w) => h('p', { class: 'notice warning' }, w)),
     ...(state.tab === 'catalog' || state.tab === 'packs' ? state.limits : []).map((l) =>
       h('p', { class: 'notice' }, l),
@@ -393,7 +411,10 @@ function renderSidebar(state: SidebarState): void {
     state.loading && list.length === 0
       ? h('p', { class: 'muted pad' }, s.loading)
       : list.length === 0
-        ? h('p', { class: 'muted pad' }, empty)
+        ? // Without the catalog, “No extension found” would read as the reason.
+          offline
+          ? null
+          : h('p', { class: 'muted pad' }, empty)
         : h('ul', { class: 'list' }, ...list),
   );
   if (active === 'q') {

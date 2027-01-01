@@ -35,6 +35,7 @@ import type {
   PlanView,
   Run,
   SelectionView,
+  SidebarState,
   ToolId,
   Usage,
 } from './protocol';
@@ -414,6 +415,20 @@ export function catalogCards(results: SearchResultData[], installed: InstalledPa
     ...(r.space ? { space: r.space.name } : {}),
     action: installedAs(installed, catalogIdentity(r.source)) ? ('installed' as const) : ('install' as const),
   }));
+}
+
+/** No catalog answered, so the list is empty for that reason alone: said plainly, the technical reason below. */
+export function unreachable(found?: {
+  results: unknown[];
+  failures: { registry: string; message: string }[];
+}): SidebarState['unreachable'] {
+  if (!found || found.results.length > 0 || found.failures.length === 0) return undefined;
+  return {
+    text: t('The catalog cannot be read right now. Check your internet connection, then try again.'),
+    note: t('What you already installed keeps working.'),
+    detail: found.failures.map((f) => f.message).join('\n'),
+    again: t('Try again'),
+  };
 }
 
 /** What the private spaces of the user let them install, and how many results are left out for that. */

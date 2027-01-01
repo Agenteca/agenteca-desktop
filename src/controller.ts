@@ -29,6 +29,7 @@ import {
   copyView,
   installedCards,
   limitLines,
+  unreachable,
   packCards,
   packChoices,
   packageView,
@@ -189,6 +190,7 @@ export class Controller {
     this.directory = (query ? whole : found)?.results ?? this.directory;
     const foundUsages = usages(this.results);
     const usage = foundUsages.some((u) => u.tag === this.sidebar.usage) ? this.sidebar.usage : undefined;
+    const offline = unreachable(found);
     this.sidebar = {
       ...this.sidebar,
       usages: foundUsages,
@@ -199,9 +201,10 @@ export class Controller {
       installed: installedCards(installed, this.directory),
       updates: updateCards(outdated, this.directory),
       catalog: [],
+      unreachable: offline,
       warnings: [
         ...(found?.unread ?? []),
-        ...(found?.failures.map((f) => `${f.registry}: ${f.message}`) ?? []),
+        ...((!offline && found?.failures.map((f) => `${f.registry}: ${f.message}`)) || []),
       ],
       limits: limitLines(found?.limits, found?.hidden),
     };

@@ -77,6 +77,8 @@ export interface SidebarState {
   packs: PackCard[];
   installed: Card[];
   updates: Card[];
+  /** No catalog answered: why the list is empty, and a way to try again. `detail` is the technical reason. */
+  unreachable?: { text: string; note: string; detail: string; again: string };
   /** Registries that could not be read, as short messages. */
   warnings: string[];
   /** What the private spaces of the user let them install from the public catalog. */

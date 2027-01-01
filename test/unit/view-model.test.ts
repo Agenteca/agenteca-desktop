@@ -20,6 +20,7 @@ import {
   selectionView,
   shareView,
   titlesOf,
+  unreachable,
   updateCards,
   usageLabel,
   usages,
@@ -665,5 +666,21 @@ describe('uses of the catalog', () => {
     ]);
     expect(usageLabel('machine-learning')).toBe('Machine learning');
     expect(usages(Array.from({ length: 12 }, (_, i) => ({ tags: [`tag-${i}`] }))).length).toBe(8);
+  });
+});
+
+describe('without the catalog', () => {
+  const failures = [{ registry: 'agenteca', message: 'registry "agenteca" unreachable: fetch failed' }];
+  it('says it plainly, with a way to try again and the technical reason apart', () => {
+    const u = unreachable({ results: [], failures });
+    expect(u?.text).toMatch(/Check your internet connection/);
+    expect(u?.text).not.toMatch(/registry|unreachable|fetch/);
+    expect(u?.again).toBe('Try again');
+    expect(u?.detail).toBe(failures[0]!.message);
+  });
+  it('says nothing for an empty search, nor when another catalog answered', () => {
+    expect(unreachable({ results: [], failures: [] })).toBeUndefined();
+    expect(unreachable({ results: [{}], failures })).toBeUndefined();
+    expect(unreachable(undefined)).toBeUndefined();
   });
 });

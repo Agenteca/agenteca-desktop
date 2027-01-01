@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.18.3] - 2027-01-01
+
+### Fixed
+
+- When the catalog cannot be read, the window now says so in plain words, with a button to try again. “No extension found” no longer appears under it, and the technical reason is in small print.
+
 ## [0.18.2] - 2027-01-01
 
 ### Fixed
