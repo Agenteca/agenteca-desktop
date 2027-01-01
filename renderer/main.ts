@@ -20,7 +20,7 @@ import type {
   ToolId,
   ToWebview,
 } from '../src/protocol';
-import { toolLabel, TOOLS } from '../src/tools';
+import { NAMED_TOOLS, toolLabel, TOOLS } from '../src/tools';
 import type { webviewStrings } from '../src/view-model';
 
 /** Given by the preload script: the only door to the app. */
@@ -134,12 +134,12 @@ function icon(name: string, large = false): HTMLElement {
 }
 /** The tools of an extension as coloured dots; one that works with every tool says so in words. */
 const dots = (tools: ToolId[]) =>
-  TOOLS.every((tool) => tools.includes(tool.id))
+  NAMED_TOOLS.every((tool) => tools.includes(tool.id))
     ? h(
         'span',
         { class: 'dots all', title: TOOLS.map((tool) => tool.label).join(', ') },
         h('span', { class: 'dot all' }),
-        format(s.everyTool, String(TOOLS.length)),
+        format(s.everyTool, String(NAMED_TOOLS.length)),
       )
     : h(
         'span',

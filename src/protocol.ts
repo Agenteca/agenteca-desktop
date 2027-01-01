@@ -19,7 +19,8 @@ export type ToolId =
   | 'qoder'
   | 'qwen'
   | 'trae'
-  | 'zcode';
+  | 'zcode'
+  | 'agent-skills';
 
 export interface Card {
   /** Reference passed to ahub (identity, name@registry…). */

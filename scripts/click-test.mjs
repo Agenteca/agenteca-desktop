@@ -26,6 +26,7 @@
 // AGENTECA_TRAP='<JSON>' tries an extension whose repository became hostile after the catalog read it:
 //   title, skill   its title in the window, and the folder that must never be written
 //   the app was opened by its link, and git is told to read another repository in its place
+// AGENTECA_OTHER=1 tries an assistant that has no name here, on a computer where none is recognized
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -249,6 +250,45 @@ async function trap({ title, skill }) {
   step('an extension that became hostile is refused: its button does nothing, and nothing is written');
 }
 
+/** Someone who uses Windsurf, Kiro, Zed…: chosen once, its skills go to the folder that these share. */
+async function otherAssistant() {
+  const shared = path.join(homedir(), '.agents', 'skills');
+  await until('the page of the extension', `/${CARD}/i.test(${detail})`);
+  await click('#detail button', '^Install$');
+  await until('the question', `/Install for which tools/i.test(${detail})`);
+  await click('#detail .plan label', '^Windsurf, Kiro, Zed');
+  await shot('o1-chosen');
+  await click('#detail button', '^Continue$');
+  await until('the plan', `/Install now/.test(${detail})`);
+  await shot('o2-plan');
+  console.log(await js(`document.querySelector('#detail .plan').innerText`));
+  await click('#detail button', '^Install now$');
+  await until('the end of the installation', `!!document.querySelector('.notice.ok')`, 180_000);
+  for (const name of SKILLS)
+    if (!existsSync(path.join(shared, name, 'SKILL.md'))) throw new Error(`not in ${shared}: ${name}`);
+  if (existsSync(path.join(homedir(), '.claude')))
+    throw new Error('written for an assistant that nobody chose');
+  await shot('o3-installed');
+  step('installed by clicks for an assistant without a name here');
+  openLink('agenteca://open?package=docx@agenteca');
+  await until('another extension', `/Word/i.test(${detail}) && !/${CARD}/i.test(${detail})`);
+  await click('#detail button', '^Install$');
+  await until('the plan, without the question', `/Install now/.test(${detail})`);
+  await shot('o4-second');
+  await click('#detail button', '^Install now$');
+  await until(
+    'the second installation',
+    `/installed/i.test(document.querySelector('.notice.ok')?.innerText ?? '')`,
+    180_000,
+  );
+  if (!existsSync(path.join(shared, 'docx', 'SKILL.md'))) throw new Error('docx is not in the shared folder');
+  step('the choice is kept for the next one');
+  await remove(CARD);
+  if (skillFolders().length > 0) throw new Error(`still on the disk: ${skillFolders().join(', ')}`);
+  await shot('o5-removed');
+  step('removed by clicks');
+}
+
 async function counts({ link, title, skill, close }) {
   const file = path.join(homedir(), '.claude', 'skills', skill, 'SKILL.md');
   const failed = `!!document.querySelector('#detail .notice.danger, #detail .error, [role=alert]')`;
@@ -403,7 +443,8 @@ async function companySite({ server, title, skill, agree, expire, login, space }
 
 let code = 0;
 try {
-  if (process.env.AGENTECA_TRAP) await trap(JSON.parse(process.env.AGENTECA_TRAP));
+  if (process.env.AGENTECA_OTHER) await otherAssistant();
+  else if (process.env.AGENTECA_TRAP) await trap(JSON.parse(process.env.AGENTECA_TRAP));
   else if (process.env.AGENTECA_COUNTS) await counts(JSON.parse(process.env.AGENTECA_COUNTS));
   else if (process.env.AGENTECA_WORK) await workAccount(JSON.parse(process.env.AGENTECA_WORK));
   else if (process.env.AGENTECA_COMPANY) await companySite(JSON.parse(process.env.AGENTECA_COMPANY));

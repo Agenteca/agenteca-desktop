@@ -236,6 +236,7 @@
   "click one to add or remove it.": "cliquez sur un outil pour l’ajouter ou le retirer.",
   "not shown": "non affiché",
   "starts by itself at certain moments": "démarre tout seul à certains moments",
+  "your other assistant": "votre autre assistant",
   "{0} MCP server|{0} MCP servers": "{0} serveur MCP|{0} serveurs MCP",
   "{0} agent|{0} agents": "{0} agent|{0} agents",
   "{0} automation|{0} automations": "{0} automatisme|{0} automatismes",

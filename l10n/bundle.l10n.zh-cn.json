@@ -236,6 +236,7 @@
   "click one to add or remove it.": "点击某个工具以添加或移除它。",
   "not shown": "不显示",
   "starts by itself at certain moments": "在某些时刻自动启动",
+  "your other assistant": "你的其他助手",
   "{0} MCP server|{0} MCP servers": "{0} 个 MCP 服务器",
   "{0} agent|{0} agents": "{0} 个智能体",
   "{0} automation|{0} automations": "{0} 个自动化",

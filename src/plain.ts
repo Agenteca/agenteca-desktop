@@ -7,7 +7,7 @@ import type {
 } from '@agenteca/cli/client';
 import { language, plural, t } from './l10n';
 import type { ChangeView, Line, PackageView, PlanView, Run } from './protocol';
-import { toolLabel } from './tools';
+import { toolInSentence } from './tools';
 
 /**
  * What an extension brings, whether it is safe and what a plan does, in everyday words. The exact
@@ -203,7 +203,7 @@ export function planSummary(
       tone: 'info',
       text: t('Adds {0} to {1}.', [
         someNames(names),
-        joinNames((plan.appliesTo ?? plan.targets).map(toolLabel)),
+        joinNames((plan.appliesTo ?? plan.targets).map(toolInSentence)),
       ]),
       ...(needed.length > 0 ? { detail: t('With what it needs to work: {0}.', [someNames(needed)]) } : {}),
     });
@@ -214,7 +214,7 @@ export function planSummary(
     if (gained.length > 0)
       lines.push({
         tone: 'info',
-        text: t('Copies {0} to {1}.', [someNames(names), joinNames(gained.map(toolLabel))]),
+        text: t('Copies {0} to {1}.', [someNames(names), joinNames(gained.map(toolInSentence))]),
         detail: t(
           'The originals stay where they are. If you change one later, open it in My extensions and choose Update to copy the change.',
         ),
