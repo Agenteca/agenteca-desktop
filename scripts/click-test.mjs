@@ -38,6 +38,8 @@ const LINK_NAMES =
   'agenteca://open?package=commercial-legal@agenteca&package=privacy-legal@agenteca&pack=legal';
 /** Its automations are never installed, and its workflows only are for Claude Code. */
 const LINK_PARTS = 'agenteca://open?package=claude-security@agenteca';
+/** Two services of this extension have no address: said when it is installed, and only then. */
+const LINK_REMARK = 'agenteca://open?package=legal@agenteca';
 const SAME_NAME = ['cold-start-interview', 'privacy-legal-cold-start-interview'];
 const CARD = 'Check client identity';
 const NAME = 'finance-operations@agenteca';
@@ -507,6 +509,31 @@ async function everything() {
   await remove('security holes');
   if (existsSync(workflows)) throw new Error('the workflows are still on the disk');
   step('and removed by clicks');
+
+  const planOf = async (link, title) => {
+    openLink(link);
+    await until('the page of the extension', `/${title}/i.test(${detail})`);
+    await click('#detail button', '^Install$');
+    await until('the plan, or its question', `!!document.querySelector('#detail .plan')`);
+    if (/Install for which tools/i.test(await js(detail))) {
+      await click('#detail .plan label', '^Claude Code$');
+      await click('#detail button', '^Continue$');
+    }
+    await until('the plan', `/Install now/.test(${detail})`);
+    return js(`document.querySelector('#detail .plan').innerText`);
+  };
+  const legal = 'contracts';
+  if (!/gives no address for it/.test(await planOf(LINK_REMARK, legal)))
+    throw new Error('the plan does not say that a service has no address');
+  await click('#detail button', '^Install now$');
+  await until('the end of the installation', `!!document.querySelector('.notice.ok')`, 180_000);
+  const next = await planOf('agenteca://open?package=pdf@agenteca', 'PDF');
+  if (/gives no address for it|legal/i.test(next))
+    throw new Error(`the plan repeats what was said about another extension: ${next.slice(0, 600)}`);
+  await shot('3j-plan-without-the-remarks-of-another');
+  await click('#detail button', '^Cancel$');
+  await remove(legal);
+  step('what is said of an extension is not said again when another one is installed');
 
   await click('.tabs button, [role=tab], button', '^Explore$');
   await click('input[type=search]', '');
