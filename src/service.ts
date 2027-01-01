@@ -60,6 +60,7 @@ const NOTES = new Set([
   'RENAMED_NOTICE',
   'PARTS_NOT_INSTALLED_NOTICE',
   'MCP_ADDRESS_MISSING',
+  'MCP_VALUE_NEEDED_NOTICE',
   // Held by a private space of the user: not updated, or not for one more tool.
   'UPDATE_NOT_ACCEPTED',
   'TARGET_NOT_ACCEPTED',

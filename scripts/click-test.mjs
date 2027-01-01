@@ -51,6 +51,14 @@ const SAYS_ONCE =
   !!process.env.AGENTECA_LOCAL_AHUB ||
   JSON.parse(readFileSync('package-lock.json', 'utf8')).packages['node_modules/@agenteca/cli'].version !==
     '0.16.1';
+/** The address of its service is the one of the server of each company. */
+const LINK_VALUE = 'agenteca://open?package=jfrog@agenteca';
+/** Since ahub 0.19.1. */
+const NAMES_VALUES =
+  !!process.env.AGENTECA_LOCAL_AHUB ||
+  !/^0\.(?:1[0-8]\.|19\.0$)/.test(
+    JSON.parse(readFileSync('package-lock.json', 'utf8')).packages['node_modules/@agenteca/cli'].version,
+  );
 const SAME_NAME = ['cold-start-interview', 'privacy-legal-cold-start-interview'];
 const CARD = 'Check client identity';
 const NAME = 'finance-operations@agenteca';
@@ -690,6 +698,17 @@ async function everything() {
     await click('#detail button', '^Cancel$');
     await remove(legal);
     step('what is said of an extension is not said again when another one is installed');
+    if (NAMES_VALUES) {
+      const jfrog = await planOf(LINK_VALUE, 'JFrog');
+      if (!/need what only you have: JFROG_URL/.test(jfrog))
+        throw new Error(`the plan does not name the address that only the user has: ${jfrog.slice(0, 600)}`);
+      // Its address is in a variable: it is still an online service, not a program of the computer.
+      if (!/connects your assistant to 1 online service/.test(jfrog) || /It can start/.test(jfrog))
+        throw new Error(`the plan takes an online service for a program: ${jfrog.slice(0, 600)}`);
+      await shot('3k-plan-with-the-address-to-give');
+      await click('#detail button', '^Cancel$');
+      step('the address that only the user has is named before the installation');
+    } else console.log('- skipped, needs ahub 0.19.1: the address that only the user has');
   } else console.log('- skipped, needs a later ahub: what is said of an extension is not said again');
 
   await click('.tabs button, [role=tab], button', '^Explore$');

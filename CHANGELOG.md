@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.18.1] - 2027-01-01
+
+### Added
+
+- When an online service needs what only you have, such as the address of your own server, the plan now names it before you install.
+
+### Fixed
+
+- Some online services (PostHog, for example) gave an address that only Claude Code could read: the other assistants now get the one that the author gives by default, and the service works. To repair one that you already have, update or reinstall it.
+- An online service whose address is the one of your own server was announced as a program that starts on your computer.
+
 ## [0.18.0] - 2027-01-01
 
 ### Added

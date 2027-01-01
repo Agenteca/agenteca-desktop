@@ -555,6 +555,7 @@ function newRuns(plan: ChangeData): Run[] {
         kind: e.kind === 'hook' ? ('hook' as const) : ('mcp' as const),
         name: e.name,
         detail: e.command,
+        ...(e.kind === 'mcp' && e.detail !== 'stdio' ? { service: true } : {}),
       },
       tools: [],
     };

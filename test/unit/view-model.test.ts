@@ -416,6 +416,16 @@ describe('package panel', () => {
         { path: '.mcp.json', reason: 'merge' },
       ],
     } as unknown as ChangeData;
+    // An online service whose address is in a variable, written in two ways: one service, and no program.
+    const service = (target: string, command: string) =>
+      ({ kind: 'mcp', name: 'jfrog', target, detail: 'http', command }) as never;
+    const online = [
+      service('claude', '${JFROG_URL:-https://a.test}/mcp'),
+      service('cursor', 'https://a.test/mcp'),
+    ];
+    const says = planView('add', { ...plan, executables: online }, { asked: [{ name: 'demo' }] }).summary;
+    expect(says.map((l) => l.text)).toContain('It connects your assistant to 1 online service.');
+    expect(says.map((l) => l.text).join()).not.toContain('It can start');
     const view = planView('add', plan, { asked: [{ name: 'demo' }] });
     expect(view.summary.map((l) => l.detail ?? l.text)).toEqual([
       'With what it needs to work: helper.',

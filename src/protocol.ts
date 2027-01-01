@@ -100,6 +100,8 @@ export interface Run {
   name: string;
   /** Exact command, or address of an online service. */
   detail: string;
+  /** An online service: nothing starts on the computer. Its address may be in a variable. */
+  service?: boolean;
   /** Tools that start it, in a plan. */
   tools?: string;
 }

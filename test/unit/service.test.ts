@@ -136,6 +136,7 @@ describe('service (vraie CLI ahub)', () => {
       warnings: [
         { code: 'HOOK_SCRIPT_BUNDLE_UNSUPPORTED', message: 'for the author' },
         { code: 'PARTS_NOT_INSTALLED_NOTICE', message: 'not its automations' },
+        { code: 'MCP_VALUE_NEEDED_NOTICE', message: 'needs X_URL' },
       ],
     };
     await writeFile(fake, `console.log(${JSON.stringify(JSON.stringify(envelope))})`);
@@ -146,7 +147,7 @@ describe('service (vraie CLI ahub)', () => {
       scope: 'project' as const,
       cwd,
     }));
-    expect((await service.plan('add', ['x@y'])).notes).toEqual(['not its automations']);
+    expect((await service.plan('add', ['x@y'])).notes).toEqual(['not its automations', 'needs X_URL']);
   });
 
   it('says in the plan which names change, and not afterwards', async () => {

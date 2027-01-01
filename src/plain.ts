@@ -239,11 +239,12 @@ export function planSummary(
       ),
     });
   if ((kind === 'add' || kind === 'copy') && asked.length > 0) {
-    const services = runs.filter((r) => r.kind === 'mcp' && /^https?:\/\//.test(r.detail)).length;
+    const services = runs.filter((r) => r.service);
     lines.push(
       ...runLines({
-        programs: runs.length - services,
-        services,
+        programs: runs.length - services.length,
+        // The address of a service can be written in two ways, according to the tool.
+        services: new Set(services.map((r) => r.name)).size,
         scripts: asked.reduce((n, p) => n + (p.contents.scripts?.length ?? 0), 0),
       }),
     );
