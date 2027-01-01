@@ -209,6 +209,23 @@ export interface CopyView {
   }>;
 }
 
+/** What looking again at the installed extensions found. */
+export interface CheckView {
+  /** The answer for all of them, and what could not be looked at. */
+  summary: Line[];
+  /** The extensions there is something to say about, the dangerous ones first. */
+  items: Array<{
+    ref: string;
+    name: string;
+    title?: string;
+    lines: Line[];
+    /** It is dangerous, and was installed for itself, not along with another one. */
+    removable: boolean;
+    /** Some of its files are gone: an update puts them back. */
+    repairable: boolean;
+  }>;
+}
+
 /** Who is signed in, and what their private spaces let them do. */
 export interface AccountView {
   /**
@@ -236,6 +253,7 @@ export interface PanelState {
   signIn?: boolean;
   selection?: SelectionView;
   copy?: CopyView;
+  check?: CheckView;
   pkg?: PackageView;
   plan?: PlanView;
   /** Tools must be chosen: none was detected in the project. */
@@ -280,6 +298,7 @@ export type FromWebview =
   | { type: 'openWeb'; url: string }
   | { type: 'toggle'; ref: string }
   | { type: 'share' }
+  | { type: 'check' }
   | { type: 'copyLink' }
   | { type: 'copyExample'; index: number }
   | { type: 'copySkills' }

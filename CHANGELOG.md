@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.17.0] - 2027-01-01
+
+### Added
+
+- “Check my extensions”, in the list of what is installed: looks again at every extension with the security rules of today, says which ones have a serious problem or were withdrawn from the catalog, with a button to remove them, and which ones lost files, with a button to put them back. Nothing is changed by the check, and the catalog does not learn what you have.
+
+### Fixed
+
+- An extension with a file that you edited by hand could not be updated nor removed: the button “Overwrite these files” did nothing (`ahub` 0.19.0).
+- A file that you edited in one extension no longer stops the installation, the update or the removal of another one.
+
 ## [0.16.0] - 2027-01-01
 
 ### Added

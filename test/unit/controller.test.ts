@@ -556,6 +556,54 @@ describe('controller of the window', () => {
     expect(last('panel')!.selection!.url).toBeUndefined();
   });
 
+  it('checks what is installed: the dangerous first, with the way to remove it', async () => {
+    const audited = (name: string, more: object) => ({
+      identity: `github.com/a/${name}`,
+      name,
+      direct: true,
+      targets: ['claude'],
+      filesChecked: 1,
+      findings: [],
+      blocked: false,
+      edited: [],
+      missing: [],
+      ...more,
+    });
+    const trap = { severity: 'critical', ruleId: 'AHUB-P001', path: 'SKILL.md', line: 3, message: 'A trap.' };
+    const sound = { scope: 'user', problems: false, filesChecked: 1, packages: [audited('pdf', {})] };
+    const check = vi.fn(async (): Promise<unknown> => ({ ...sound, unread: false }));
+    const { controller, last } = await setup({ check });
+    await controller.receive({ type: 'check' });
+    expect(last('panel')!.check).toMatchObject({
+      summary: [{ tone: 'ok', text: '1 extension checked: no known problem.' }],
+      items: [],
+    });
+
+    check.mockResolvedValue({
+      ...sound,
+      problems: true,
+      unread: true,
+      packages: [
+        audited('mine', { edited: ['a', 'b', 'c', 'd'] }),
+        audited('torn', { missing: ['x.md'] }),
+        audited('bad', { blocked: true, findings: [trap], missing: ['y.md'] }),
+        audited('below', { direct: false, withdrawn: { registry: 'agenteca' } }),
+      ],
+    });
+    await controller.receive({ type: 'check' });
+    const { summary, items } = last('panel')!.check!;
+    expect(summary.map((l) => l.tone)).toEqual(['danger', 'warning']);
+    expect(items.map((i) => [i.name, i.removable, i.repairable])).toEqual([
+      ['bad', true, false],
+      ['below', false, false],
+      ['mine', false, false],
+      ['torn', false, true],
+    ]);
+    expect(items[0]!.lines[0]).toMatchObject({ tone: 'danger', text: 'A trap.', detail: 'SKILL.md, line 3' });
+    expect(items[1]!.lines.at(-1)!.text).toContain('along with another extension');
+    expect(items[2]!.lines[0]!.detail).toBe('a, b, c and 1 more');
+  });
+
   it('copies skills to another tool, after the plan', async () => {
     const { controller, service, last } = await setup();
     await controller.receive({ type: 'copySkills' });

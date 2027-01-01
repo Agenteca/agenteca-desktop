@@ -21,6 +21,7 @@ import {
   catalogCards,
   catalogIdentity,
   catalogRef,
+  checkView,
   codePlace,
   installedAs,
   copyView,
@@ -221,7 +222,8 @@ export class Controller {
     this.installedData = installed;
     // “… is installed”, said of an earlier change, may have become false.
     const done = undefined;
-    if (this.selection) this.setPanel({ selection: this.selected(), done });
+    if (this.panel.check) await this.check();
+    else if (this.selection) this.setPanel({ selection: this.selected(), done });
     else if (this.copy) {
       this.setPanel({ done });
       await this.readSkills(id);
@@ -392,6 +394,19 @@ export class Controller {
     this.panel = { title: t('Share my extensions'), busy: t('Reading the catalog…') };
     this.post({ type: 'panel', state: this.panel });
     await this.readDirectory(id);
+  }
+
+  /** Looks again at what is installed: known traps, files changed or gone, extensions that the catalog withdrew. */
+  async check(): Promise<void> {
+    const id = this.leave();
+    this.panel = { title: t('Check my extensions'), busy: t('Checking your extensions…') };
+    this.post({ type: 'panel', state: this.panel });
+    try {
+      const found = await this.service.check();
+      if (id === this.panelId) this.setPanel({ busy: undefined, check: checkView(found, this.directory) });
+    } catch (e) {
+      if (id === this.panelId) this.fail(e);
+    }
   }
 
   // --- Account and private spaces ----------------------------------------------
@@ -764,6 +779,9 @@ export class Controller {
         return;
       case 'share':
         await this.share();
+        return;
+      case 'check':
+        await this.check();
         return;
       case 'copyLink': {
         const url = this.panel?.selection?.url;

@@ -1,4 +1,6 @@
 import type {
+  AuditData,
+  AuditedPackageData,
   ChangeData,
   InfoData,
   InstalledPackageData,
@@ -25,7 +27,9 @@ import {
 import type {
   AccountView,
   Card,
+  CheckView,
   CopyView,
+  Line,
   PackCard,
   PackageView,
   PlanView,
@@ -162,6 +166,113 @@ export function shareView(
     items,
     ...(ids.length > 0 ? { url: `${site}/selection?p=${ids.join('-')}` } : {}),
     ...(left.length > 0 ? { left } : {}),
+  };
+}
+
+const SHOWN = 3;
+const firstOf = (files: string[]): string =>
+  files.length > SHOWN
+    ? t('{0} and {1} more', [files.slice(0, SHOWN).join(', '), files.length - SHOWN])
+    : files.join(', ');
+
+function checkLines(p: AuditedPackageData): Line[] {
+  const serious = p.findings.filter((f) => f.severity === 'critical');
+  return [
+    ...(p.withdrawn
+      ? [
+          {
+            tone: 'danger' as const,
+            text: t('The catalog withdrew it, and advises you to remove it.'),
+          },
+        ]
+      : []),
+    ...serious.slice(0, SHOWN).map((f) => ({
+      tone: 'danger' as const,
+      text: f.message,
+      detail: f.line ? t('{0}, line {1}', [f.path, f.line]) : f.path,
+      code: true,
+    })),
+    ...(p.missing.length > 0
+      ? [
+          {
+            tone: 'warning' as const,
+            text: t('Files are missing: it may no longer work.'),
+            detail: firstOf(p.missing),
+            code: true,
+          },
+        ]
+      : []),
+    ...(p.edited.length > 0
+      ? [
+          {
+            tone: 'info' as const,
+            text: t('Changed since it was installed. If it was not you, remove it and install it again.'),
+            detail: firstOf(p.edited),
+            code: true,
+          },
+        ]
+      : []),
+  ];
+}
+
+/** What looking again at the installed extensions found, the dangerous ones first. */
+export function checkView(
+  data: AuditData & { unread?: boolean },
+  catalog: SearchResultData[] = [],
+): CheckView {
+  const titleOf = titlesOf(catalog);
+  const dangerous = (p: AuditedPackageData): boolean => p.blocked || p.withdrawn !== undefined;
+  const bad = data.packages.filter(dangerous);
+  const said = [...bad, ...data.packages.filter((p) => !dangerous(p))]
+    .map((p) => ({ p, lines: checkLines(p) }))
+    .filter(({ lines }) => lines.length > 0);
+  return {
+    summary: [
+      bad.length > 0
+        ? {
+            tone: 'danger',
+            text: plural(
+              bad.length,
+              '{0} extension has a serious problem: remove it.|{0} extensions have a serious problem: remove them.',
+            ),
+          }
+        : {
+            tone: 'ok',
+            text: plural(
+              data.packages.length,
+              '{0} extension checked: no known problem.|{0} extensions checked: no known problem.',
+            ),
+            detail: t('This check recognises known traps. It does not prove that an extension is safe.'),
+          },
+      ...(data.unread
+        ? [
+            {
+              tone: 'warning' as const,
+              text: t(
+                'The list of the extensions withdrawn from the catalog could not be read: check again later.',
+              ),
+            },
+          ]
+        : []),
+    ],
+    items: said.map(({ p, lines }) => ({
+      ref: p.identity.replace(/^local:/, ''),
+      name: p.name,
+      ...titled(titleOf(p.identity)),
+      lines: [
+        ...lines,
+        ...(!p.direct && dangerous(p)
+          ? [
+              {
+                tone: 'info' as const,
+                text: t('It was installed along with another extension: remove that one.'),
+              },
+            ]
+          : []),
+      ],
+      removable: p.direct && dangerous(p),
+      repairable: p.direct && p.missing.length > 0 && !dangerous(p),
+    })),
   };
 }
 
@@ -638,6 +749,8 @@ export function webviewStrings() {
     seeDifference: t('See the exact difference'),
     everyFile: t('See every file'),
     share: t('Share my extensions'),
+    check: t('Check my extensions'),
+    repair: t('Put the files back'),
     shareText: t(
       'Tick what you want to share: the link lists these extensions, and installs them in one go wherever it is opened.',
     ),

@@ -32,6 +32,7 @@ const CHECKS: Record<FromWebview['type'], (m: Fields) => boolean> = {
   overwrite: alone,
   cancel: alone,
   share: alone,
+  check: alone,
   copyLink: alone,
   copySkills: alone,
   settings: alone,

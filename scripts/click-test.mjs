@@ -26,6 +26,8 @@
 // AGENTECA_TRAP='<JSON>' tries an extension whose repository became hostile after the catalog read it:
 //   title, skill   its title in the window, and the folder that must never be written
 //   the app was opened by its link, and git is told to read another repository in its place
+// AGENTECA_CHECK=1 tries the check of what is installed: `docx` with a trap written in it since, `xlsx` that lost
+// its licence, and `pdf` withdrawn by the catalog made for the test
 // AGENTECA_OTHER=1 tries an assistant that has no name here, on a computer where none is recognized
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -250,6 +252,69 @@ async function trap({ title, skill }) {
   step('an extension that became hostile is refused: its button does nothing, and nothing is written');
 }
 
+/** Looks again at what is installed, and puts right what the page says, by its own buttons. */
+async function checkInstalled() {
+  const at = (...names) => path.join(homedir(), '.claude', 'skills', ...names);
+  const boxes = `[...document.querySelectorAll('#detail .box')].map((e) => e.innerText)`;
+  const check = async (answer) => {
+    await click('.tabs button, [role=tab], button', '^My extensions');
+    await click('button', '^Check my extensions$');
+    await until('the answer of the check', `/${answer}/.test(${detail})`);
+  };
+  const press = async (title, button) => {
+    const i = await js(`${boxes}.findIndex((text) => /${title}/i.test(text))`);
+    if (i < 0) throw new Error(`nothing is said of ${title}: ${await js(boxes)}`);
+    await js(`document.querySelectorAll('#detail .box')[${i}].id = 'chosen'`);
+    await click('#chosen button', `^${button}$`);
+    await until('the plan', `!!document.querySelector('#detail .plan')`);
+  };
+  const done = (what) =>
+    until(
+      what,
+      `!!document.querySelector('.notice.ok') && !document.querySelector('#detail .plan')`,
+      180_000,
+    );
+
+  await check('2 extensions have a serious problem');
+  await shot('v1-check');
+  console.log((await js(boxes)).join('\n--\n'));
+  if (!(await js(`${boxes}.some((text) => /withdrew it/.test(text) && /pdf/i.test(text))`)))
+    throw new Error('the withdrawn extension is not named');
+  step('the trap, the withdrawn extension and the missing file are said');
+
+  // First, while the two others are still there: what was edited in one is not in the way of another.
+  await press('Files are missing', 'Put the files back');
+  await shot('v2-repair');
+  await click('#detail button', '^Update now$');
+  await done('the return of the file');
+  if (!existsSync(at('xlsx', 'LICENSE.txt'))) throw new Error('the file did not come back');
+  step('the missing file is back by clicks');
+
+  await check('2 extensions have a serious problem');
+  await press('withdrew it', 'Remove');
+  await click('#detail button', '^Remove now$');
+  await done('the removal of the withdrawn extension');
+  if (existsSync(at('pdf'))) throw new Error('pdf is still on the disk');
+  step('the withdrawn extension is removed by clicks');
+
+  await check('1 extension has a serious problem');
+  await press('curl', 'Remove');
+  await until('the file changed since', `/edited by hand/.test(${detail})`);
+  await shot('v3-edited');
+  await click('#detail button', '^Overwrite these files$');
+  await until('the new plan', `!/edited by hand/.test(${detail}) && /Remove now/.test(${detail})`);
+  await shot('v4-agreed');
+  await click('#detail button', '^Remove now$');
+  await done('the removal of the one with a trap');
+  if (existsSync(at('docx'))) throw new Error('docx is still on the disk');
+  step('the one with a trap is removed by clicks, although one of its files was edited');
+
+  await check('1 extension checked: no known problem');
+  await until('nothing more to say', `${boxes}.length === 0`);
+  await shot('v5-sound');
+  step('nothing more is said');
+}
+
 /** Someone who uses Windsurf, Kiro, Zed…: chosen once, its skills go to the folder that these share. */
 async function otherAssistant() {
   const shared = path.join(homedir(), '.agents', 'skills');
@@ -443,7 +508,8 @@ async function companySite({ server, title, skill, agree, expire, login, space }
 
 let code = 0;
 try {
-  if (process.env.AGENTECA_OTHER) await otherAssistant();
+  if (process.env.AGENTECA_CHECK) await checkInstalled();
+  else if (process.env.AGENTECA_OTHER) await otherAssistant();
   else if (process.env.AGENTECA_TRAP) await trap(JSON.parse(process.env.AGENTECA_TRAP));
   else if (process.env.AGENTECA_COUNTS) await counts(JSON.parse(process.env.AGENTECA_COUNTS));
   else if (process.env.AGENTECA_WORK) await workAccount(JSON.parse(process.env.AGENTECA_WORK));

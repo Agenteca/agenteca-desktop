@@ -143,6 +143,11 @@ export class AhubService {
   async outdated() {
     return this.data(await this.unwrap((c) => c.outdated({ global: this.global }))).packages;
   }
+  /** What is installed, looked at again. `unread`: the list of the withdrawn extensions could not be read. */
+  async check() {
+    const env = await this.unwrap((c) => c.audit({ global: this.global }));
+    return { ...this.data(env), unread: env.warnings.some((w) => w.code === 'WITHDRAWN_NOT_READ') };
+  }
   /** `unread`: why a private space of the user could not be read. */
   async search(query: string) {
     const env = await this.unwrap((c) => c.search(query), false);

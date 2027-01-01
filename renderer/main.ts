@@ -8,6 +8,7 @@ import type {
   Boot,
   Card,
   ContextState,
+  CheckView,
   CopyView,
   FromWebview,
   Line,
@@ -371,6 +372,8 @@ function renderSidebar(state: SidebarState): void {
           'div',
           { class: 'pad side-actions' },
           state.installed.length > 0 &&
+            h('button', { class: 'mini', onclick: () => vscode.postMessage({ type: 'check' }) }, s.check),
+          state.installed.length > 0 &&
             h('button', { class: 'mini', onclick: () => vscode.postMessage({ type: 'share' }) }, s.share),
           h(
             'button',
@@ -731,6 +734,34 @@ function selectionBlock(selection: SelectionView): HTMLElement {
           ),
         )
       : null,
+  );
+}
+
+/** What looking again at the installed extensions found, with what to do for each. */
+function checkBlock(check: CheckView): HTMLElement {
+  const act = (ref: string, action: 'update' | 'remove') => () => {
+    lastAction = action;
+    vscode.postMessage({ type: 'act', ref, action });
+  };
+  return h(
+    'div',
+    { class: 'check' },
+    lineList(check.summary),
+    ...check.items.map((item) =>
+      box(
+        item.title ?? item.name,
+        lineList(item.lines),
+        item.removable || item.repairable
+          ? h(
+              'div',
+              { class: 'actions' },
+              item.repairable &&
+                h('button', { class: 'btn accent', onclick: act(item.ref, 'update') }, s.repair),
+              item.removable && h('button', { class: 'btn', onclick: act(item.ref, 'remove') }, s.remove),
+            )
+          : null,
+      ),
+    ),
   );
 }
 
@@ -1173,6 +1204,7 @@ function renderPanel(state: PanelState): void {
   if (state.account) body = settingsBlock(state.account);
   else if (state.selection) body = selectionBlock(state.selection);
   else if (state.copy) body = copyBlock(state.copy, redraw);
+  else if (state.check) body = checkBlock(state.check);
   else if (pkg && panelTab === 'technical') body = technical(pkg, redraw);
   else if (pkg)
     body = h(

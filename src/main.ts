@@ -54,7 +54,9 @@ let win: BrowserWindow | undefined;
 function post(message: ToWebview): void {
   if (process.env.AGENTECA_DEBUG) {
     const short = (key: string, value: unknown) =>
-      ['pkg', 'plan', 'catalog', 'installed', 'updates', 'usages', 'selection', 'copy'].includes(key) && value
+      ['pkg', 'plan', 'catalog', 'installed', 'updates', 'usages', 'selection', 'copy', 'check'].includes(
+        key,
+      ) && value
         ? '…'
         : value;
     console.log('→', JSON.stringify(message, short));
@@ -293,6 +295,7 @@ async function takeScreenshot(controller: Controller, file: string): Promise<voi
     // A link of the site, `share`, `copy`, `updates` or the reference of an extension.
     if (open.startsWith(`${LINK_SCHEME}:`)) await controller.openLinked(readLink(open));
     else if (open === 'share') await controller.receive({ type: 'share' });
+    else if (open === 'check') await controller.receive({ type: 'check' });
     else if (open === 'copy') await controller.receive({ type: 'copySkills' });
     else if (open === 'settings') await controller.receive({ type: 'settings' });
     else if (open === 'packs') await controller.receive({ type: 'tab', tab: 'packs' });

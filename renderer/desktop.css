@@ -202,6 +202,9 @@ body {
   display: grid;
   gap: 12px;
 }
+.check > .lines {
+  margin: 16px 0;
+}
 .lines li {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
