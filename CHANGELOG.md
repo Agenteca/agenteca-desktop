@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.18.4] - 2027-01-01
+
+### Fixed
+
+- A server that is overloaded and no longer answers is given up after 15 seconds, and the window says so. Before, “Loading…” could stay for two minutes. With `ahub` 0.19.3.
+
 ## [0.18.3] - 2027-01-01
 
 ### Fixed
