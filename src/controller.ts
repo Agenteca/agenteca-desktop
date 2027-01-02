@@ -41,6 +41,7 @@ import {
   packChoices,
   packageView,
   planView,
+  putFirst,
   selectionView,
   shareView,
   titlesOf,
@@ -187,7 +188,7 @@ export class Controller {
     };
     let error: string | undefined;
     const { query } = this.sidebar;
-    const [installed, outdated, found, packs, whole] = await Promise.all([
+    const [installed, outdated, found, packs, whole, everyday] = await Promise.all([
       this.service.installed().catch((e: unknown) => ((error ??= failure(e)), [])),
       this.service.outdated().catch((e: unknown) => ((error ??= failure(e)), [])),
       this.service.search(query).catch((e: unknown) => ((error ??= failure(e)), undefined)),
@@ -195,10 +196,12 @@ export class Controller {
       this.service.packs().catch(() => []),
       // A search typed before the first list came: the installed ones need it for their clear names.
       query && this.directory.length === 0 ? this.service.search('').catch(() => undefined) : undefined,
+      // What everybody has to do comes first when nothing is searched; without it, the order of the catalog.
+      query ? undefined : this.service.pack('everyday-life@agenteca').catch(() => undefined),
     ]);
     if (id !== this.loadId) return;
     this.installedData = installed;
-    this.results = found?.results ?? [];
+    this.results = putFirst(found?.results ?? [], everyday?.packages?.map((p) => p.name) ?? []);
     this.directory = (query ? whole : found)?.results ?? this.directory;
     const foundUsages = usages(this.results);
     const usage = foundUsages.some((u) => u.tag === this.sidebar.usage) ? this.sidebar.usage : undefined;

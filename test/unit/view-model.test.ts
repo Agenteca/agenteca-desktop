@@ -17,6 +17,7 @@ import {
   limitLines,
   packageView,
   planView,
+  putFirst,
   selectionView,
   shareView,
   titlesOf,
@@ -682,5 +683,23 @@ describe('without the catalog', () => {
     expect(unreachable({ results: [], failures: [] })).toBeUndefined();
     expect(unreachable({ results: [{}], failures })).toBeUndefined();
     expect(unreachable(undefined)).toBeUndefined();
+  });
+});
+
+describe('what the catalog shows first', () => {
+  it('is what everybody has to do; the rest keeps its order, and a private space its place', () => {
+    const r = (name: string, more: object = {}) =>
+      ({ name, registry: 'agenteca', source: `a/${name}`, ...more }) as SearchResultData;
+    const found = [
+      r('ours', { space: { name: 'Acme' } }),
+      r('docx'),
+      r('travel', { registry: 'acme' }),
+      r('pdf'),
+      r('travel'),
+      r('email'),
+    ];
+    const order = (names: string[]) => putFirst(found, names).map((x) => found.indexOf(x));
+    expect(order(['email', 'not-listed', 'travel'])).toEqual([0, 5, 2, 4, 1, 3]);
+    expect(order([])).toEqual([0, 1, 2, 3, 4, 5]);
   });
 });

@@ -633,6 +633,13 @@ async function everything() {
   for (const name of ['Technical information', 'Overview', 'My extensions', 'Explore'])
     await heldClick('[role=tab]', `^${name}`, chosenTab(name));
   step('a click holds when the window is drawn again under it');
+  await until(
+    'everyday tasks first in Explore, then the documents',
+    `(() => { const l = [...document.querySelectorAll('.list .item b')].map((e) => e.innerText);
+    return /email/.test(l[0]) && /meals/.test(l[1]) && l.slice(0, 12).some((t) => /Word/.test(t)); })()`,
+  );
+  await shot('1b-explore');
+  step('Explore starts with what everybody has to do');
 
   openLink(LINK_WARM);
   await until(

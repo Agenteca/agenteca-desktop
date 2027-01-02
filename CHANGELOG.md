@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0] - 2027-01-02
+
+### Changed
+
+- “Explore” starts with what everybody has to do: an email, the meals of the week, a trip, a budget. Word, PDF, Excel and the jobs follow, and a search is sorted as before.
+- With `ahub` 0.20.2.
+
 ## [0.19.2] - 2027-01-01
 
 ### Fixed

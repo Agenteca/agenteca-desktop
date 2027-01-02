@@ -281,6 +281,17 @@ export function checkView(
 export const alertOf = (check: CheckView): string | undefined =>
   check.summary.find((l) => l.tone === 'danger')?.text;
 
+/**
+ * The extensions of the public catalog, those that `names` lists first and in its order. The others
+ * follow as they were; those of a private space or of another catalog do not move.
+ */
+export function putFirst(found: SearchResultData[], names: string[]): SearchResultData[] {
+  const open = (r: SearchResultData) => r.registry === 'agenteca' && !r.space;
+  const rank = (r: SearchResultData) => (names.includes(r.name) ? names.indexOf(r.name) : names.length);
+  const sorted = found.filter(open).sort((a, b) => rank(a) - rank(b));
+  return found.map((r) => (open(r) ? sorted.shift()! : r));
+}
+
 /** The packs of the catalogs, as lines of the list. */
 export function packCards(packs: PackData[]): PackCard[] {
   return packs.map((p) => ({
